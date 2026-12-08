@@ -1,0 +1,127 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import styles from "./location-search.module.css";
+
+interface LocationSearchProps {
+  initialAddress?: string;
+  onSelectLocation: (data: { address: string; lat?: number; lon?: number }) => void;
+  error?: string;
+}
+
+interface SearchResult {
+  place_id: number;
+  display_name: string;
+  lat: string;
+  lon: string;
+}
+
+export function LocationSearch({
+  initialAddress = "",
+  onSelectLocation,
+  error,
+}: LocationSearchProps) {
+  const [query, setQuery] = useState(initialAddress);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [coordinates, setCoordinates] = useState<{ lat: number; lon: number } | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!query || query.length < 3) {
+      setResults([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+            query
+          )}&countrycodes=gb&limit=5`
+        );
+        if (response.ok) {
+          const data = await response.json();
+          setResults(data);
+          setIsOpen(true);
+        }
+      } catch {
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const handleSelect = (item: SearchResult) => {
+    setQuery(item.display_name);
+    setIsOpen(false);
+    const lat = parseFloat(item.lat);
+    const lon = parseFloat(item.lon);
+    setCoordinates({ lat, lon });
+    onSelectLocation({
+      address: item.display_name,
+      lat,
+      lon,
+    });
+  };
+
+  return (
+    <div className={styles.container} ref={containerRef}>
+      <div className={styles.searchRow}>
+        <input
+          type="text"
+          className={styles.searchInput}
+          placeholder="Search street, postcode or venue name..."
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onSelectLocation({ address: e.target.value });
+          }}
+          style={error ? { borderColor: "var(--color-error)" } : {}}
+        />
+        {loading && <span className={styles.spinner}>Searching...</span>}
+      </div>
+
+      {isOpen && results.length > 0 && (
+        <ul className={styles.dropdown}>
+          {results.map((item) => (
+            <li
+              key={item.place_id}
+              className={styles.dropdownItem}
+              onClick={() => handleSelect(item)}
+            >
+              {item.display_name}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {coordinates && (
+        <iframe
+          title="Map Location Preview"
+          className={styles.mapPreview}
+          src={`https://www.openstreetmap.org/export/embed.html?bbox=${
+            coordinates.lon - 0.005
+          }%2C${coordinates.lat - 0.003}%2C${coordinates.lon + 0.005}%2C${
+            coordinates.lat + 0.003
+          }&layer=mapnik&marker=${coordinates.lat}%2C${coordinates.lon}`}
+        />
+      )}
+    </div>
+  );
+}

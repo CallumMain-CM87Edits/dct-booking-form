@@ -1,0 +1,67 @@
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  
+  /* Pantone 2027: Aqua Splash (PANTONE 14-4812) */
+  --color-primary: #158b91;          /* High-contrast accessible Aqua */
+  --color-primary-accent: #85ced1;   /* Base Pantone Aqua Splash */
+  --color-primary-hover: #0f6c71;
+  --color-primary-light: #eaf7f7;
+  
+  --color-bg-canvas: #f6fbfb;
+  --color-bg-card: #ffffff;
+  --color-border: #e2ecec;
+  --color-border-hover: #b8d4d6;
+  --color-border-focused: #158b91;
+  --color-text-main: #1f2d2e;
+  --color-text-subtle: #566c6e;
+  --color-text-disabled: #97a9ab;
+  --color-error: #a80000;
+  --color-error-bg: #fde7e9;
+  --color-success: #107c10;
+  --color-success-bg: #dff6dd;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-card: 0 1.6px 3.6px 0 rgba(21, 139, 145, 0.08), 0 0.3px 0.9px 0 rgba(0, 0, 0, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #85ced1;        /* Pantone 2027 Aqua Splash as main glow */
+    --color-primary-accent: #85ced1;
+    --color-primary-hover: #a2e0e2;
+    --color-primary-light: #162a2c;
+    --color-bg-canvas: #0f1617;
+    --color-bg-card: #162122;
+    --color-border: #233537;
+    --color-border-hover: #375356;
+    --color-border-focused: #85ced1;
+    --color-text-main: #f0f7f7;
+    --color-text-subtle: #9cb4b6;
+    --color-text-disabled: #546b6d;
+    --color-error: #f1707b;
+    --color-error-bg: #3b1e22;
+    --color-success: #6bb700;
+    --color-success-bg: #1c3516;
+    --shadow-card: 0 1.6px 3.6px 0 rgba(0, 0, 0, 0.4);
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-main);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: 0.875rem;
+}
