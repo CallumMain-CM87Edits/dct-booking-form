@@ -3,7 +3,7 @@ import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
 import { MockSharePointAdapter, MockTrelloAdapter } from "@/lib/integrations/types";
 
-export const runtime = "edge";
+// Removed: export const runtime = "edge"; (Not supported/needed by OpenNext / Cloudflare Next runtime)
 
 export async function POST(request: Request) {
   try {
