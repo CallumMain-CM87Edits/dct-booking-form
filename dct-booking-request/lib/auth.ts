@@ -20,8 +20,9 @@ function bufferToHex(buffer: ArrayBuffer): string {
     .join("");
 }
 
-function hexToBuffer(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2);
+function hexToBuffer(hex: string): Uint8Array<ArrayBuffer> {
+  const buffer = new ArrayBuffer(hex.length / 2);
+  const bytes = new Uint8Array(buffer);
   for (let i = 0; i < hex.length; i += 2) {
     bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
   }
@@ -33,9 +34,9 @@ export async function hashPassword(
   existingSalt?: string
 ): Promise<{ hash: string; salt: string }> {
   const encoder = new TextEncoder();
-  const saltBytes = existingSalt
+  const saltBytes: Uint8Array<ArrayBuffer> = existingSalt
     ? hexToBuffer(existingSalt)
-    : crypto.getRandomValues(new Uint8Array(16));
+    : crypto.getRandomValues(new Uint8Array(new ArrayBuffer(16)));
 
   const keyMaterial = await crypto.subtle.importKey(
     "raw",
@@ -48,7 +49,7 @@ export async function hashPassword(
   const derivedBits = await crypto.subtle.deriveBits(
     {
       name: "PBKDF2",
-      salt: saltBytes,
+      salt: saltBytes as BufferSource,
       iterations: 100000,
       hash: "SHA-256",
     },
