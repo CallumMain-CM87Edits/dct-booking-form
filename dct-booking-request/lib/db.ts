@@ -1,4 +1,3 @@
-import { getRequestContext } from "@cloudflare/next-on-pages";
 import { BookingSubmissionResult, BookingStatus } from "@/types/booking";
 import { UserRole } from "@/lib/auth";
 
@@ -29,9 +28,15 @@ const memoryUsers: DbUser[] = [];
 
 export function getD1(): D1Database | null {
   try {
-    const ctx = getRequestContext();
-    const env = ctx?.env as { DB?: D1Database } | undefined;
-    return env?.DB ?? null;
+    const envDb = (process.env as unknown as { DB?: D1Database }).DB;
+    if (envDb && typeof envDb.prepare === "function") {
+      return envDb;
+    }
+    const globalDb = (globalThis as unknown as { DB?: D1Database }).DB;
+    if (globalDb && typeof globalDb.prepare === "function") {
+      return globalDb;
+    }
+    return null;
   } catch {
     return null;
   }
