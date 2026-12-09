@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { BookingSubmissionResult, AssignedStaffMember, BookingStatus } from "@/types/booking";
 import { SessionUser } from "@/lib/auth";
 
+export const runtime = "edge";
+
 export default function BookingDetailPage() {
   const params = useParams();
   const rawRef = typeof params?.reference === "string" ? decodeURIComponent(params.reference) : "";
