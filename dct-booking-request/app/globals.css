@@ -2,8 +2,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   
   /* Pantone 2027: Aqua Splash (PANTONE 14-4812) */
-  --color-primary: #158b91;          /* High-contrast accessible Aqua */
-  --color-primary-accent: #85ced1;   /* Base Pantone Aqua Splash */
+  --color-primary: #158b91;
+  --color-primary-accent: #85ced1;
   --color-primary-hover: #0f6c71;
   --color-primary-light: #eaf7f7;
   
@@ -27,7 +27,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-primary: #85ced1;        /* Pantone 2027 Aqua Splash as main glow */
+    --color-primary: #85ced1;
     --color-primary-accent: #85ced1;
     --color-primary-hover: #a2e0e2;
     --color-primary-light: #162a2c;

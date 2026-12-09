@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import styles from "./booking-form.module.css";
@@ -52,6 +52,19 @@ export function BookingForm() {
       notes: "",
     },
   });
+
+  // Pre-fill requester name and email from logged-in session
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          setValue("requesterName", data.user.name);
+          setValue("requesterEmail", data.user.email);
+        }
+      })
+      .catch(() => {});
+  }, [setValue]);
 
   const selectedLocationMode = watch("locationMode");
 
@@ -238,7 +251,7 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* Schedule with Autopopulated Date & Clock Options */}
+      {/* Schedule */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
           <div className={styles.cardTitle}>Schedule</div>

@@ -1,6 +1,6 @@
 {
   "name": "dct-booking-request",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@cloudflare/next-on-pages": "^1.13.16",
     "@hookform/resolvers": "^3.9.1",
     "date-fns": "^3.6.0",
     "lucide-react": "^0.468.0",

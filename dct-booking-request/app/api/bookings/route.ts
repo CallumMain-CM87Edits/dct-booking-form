@@ -1,11 +1,31 @@
 import { NextResponse } from "next/server";
 import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
-import { MockSharePointAdapter, MockTrelloAdapter } from "@/lib/integrations/types";
+import { saveBooking, listBookings } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
 export const runtime = "edge";
 
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const bookings = await listBookings();
+    return NextResponse.json({ bookings, currentUser: user }, { status: 200 });
+  } catch {
+    return NextResponse.json({ error: "Failed to load booking queue." }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const rawData = await request.json();
     const parsed = bookingFormSchema.safeParse(rawData);
@@ -23,6 +43,7 @@ export async function POST(request: Request) {
 
     const record: BookingSubmissionResult = {
       reference,
+      status: "Pending",
       classification: data.classification,
       brand: data.brand,
       bookingType: data.bookingType,
@@ -31,22 +52,19 @@ export async function POST(request: Request) {
       bookingDetails: data.bookingDetails,
       requesterName: data.requesterName,
       requesterEmail: data.requesterEmail,
+      createdByEmail: user.email,
       locationMode: data.locationMode,
       locationAddress: data.locationAddress,
       photographerRequired: data.photographerRequired,
-      additionalStaff: data.additionalStaff,
+      additionalStaff: [],
       notes: data.notes,
       createdAt: new Date().toISOString(),
     };
 
-    const integrations = [new MockSharePointAdapter(), new MockTrelloAdapter()];
-    await Promise.allSettled(integrations.map((i) => i.syncBooking(record)));
+    await saveBooking(record);
 
     return NextResponse.json(record, { status: 201 });
   } catch {
-    return NextResponse.json(
-      { error: "Internal scheduling service failure." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal scheduling service failure." }, { status: 500 });
   }
 }

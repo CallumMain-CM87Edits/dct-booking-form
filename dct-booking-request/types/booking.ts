@@ -5,12 +5,14 @@ export const BRANDS = ["Energy Voice", "E-FWD"] as const;
 export const BOOKING_TYPES = ["Record and Edit", "Record Only", "Edit Only"] as const;
 export const LOCATION_MODES = ["Online Only", "Physical Location"] as const;
 export const ADDITIONAL_STAFF_OPTIONS = ["Photographer"] as const;
+export const BOOKING_STATUSES = ["Pending", "Approved", "Rejected", "Amended"] as const;
 
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type Brand = (typeof BRANDS)[number];
 export type BookingType = (typeof BOOKING_TYPES)[number];
 export type LocationMode = (typeof LOCATION_MODES)[number];
 export type AdditionalStaff = (typeof ADDITIONAL_STAFF_OPTIONS)[number];
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
 const timeToMinutes = (timeStr: string): number => {
   const [hours, minutes] = timeStr.split(":").map(Number);
@@ -98,6 +100,7 @@ export type BookingFormValues = z.infer<typeof bookingFormSchema>;
 
 export interface BookingSubmissionResult {
   reference: string;
+  status: BookingStatus;
   classification: Classification;
   brand: Brand;
   bookingType: BookingType;
@@ -106,10 +109,12 @@ export interface BookingSubmissionResult {
   bookingDetails: string;
   requesterName: string;
   requesterEmail: string;
+  createdByEmail?: string;
   locationMode: LocationMode;
   locationAddress?: string;
   photographerRequired: boolean;
   additionalStaff: AdditionalStaff[];
   notes?: string;
+  adminNotes?: string;
   createdAt: string;
 }

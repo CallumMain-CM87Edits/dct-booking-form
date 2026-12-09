@@ -19,7 +19,7 @@ export function BookingSuccess({ data, onReset }: BookingSuccessProps) {
         </div>
         <h2 className={styles.title}>Booking submitted successfully.</h2>
         <p className={styles.subtitle}>
-          The request has been routed to the production desk.
+          The request has been routed to the production queue.
         </p>
       </div>
 
