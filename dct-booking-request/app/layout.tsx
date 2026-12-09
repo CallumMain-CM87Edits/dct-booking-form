@@ -3,7 +3,7 @@ import "./globals.css";
 import { NavBar } from "@/components/nav-bar";
 
 export const metadata: Metadata = {
-  title: "DCT Media Production Portal",
+  title: "Energy Video Production System",
   description: "Editorial & Commercial Video Booking Request System",
 };
 
