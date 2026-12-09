@@ -25,6 +25,12 @@
   --shadow-card: 0 1.6px 3.6px 0 rgba(21, 139, 145, 0.08), 0 0.3px 0.9px 0 rgba(0, 0, 0, 0.05);
 }
 
+.brand-logo {
+  height: 24px;
+  width: auto;
+  display: block;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --color-primary: #85ced1;
@@ -44,6 +50,10 @@
     --color-success: #6bb700;
     --color-success-bg: #1c3516;
     --shadow-card: 0 1.6px 3.6px 0 rgba(0, 0, 0, 0.4);
+  }
+
+  .brand-logo {
+    filter: invert(1);
   }
 }
 
