@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
-import { saveBooking, listBookings } from "@/lib/db";
+import { saveBooking, listBookings, listAssignableStaff } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
 export const runtime = "edge";
@@ -13,8 +13,11 @@ export async function GET() {
   }
 
   try {
-    const bookings = await listBookings();
-    return NextResponse.json({ bookings, currentUser: user }, { status: 200 });
+    const [bookings, staffMembers] = await Promise.all([
+      listBookings(),
+      listAssignableStaff(),
+    ]);
+    return NextResponse.json({ bookings, staffMembers, currentUser: user }, { status: 200 });
   } catch {
     return NextResponse.json({ error: "Failed to load booking queue." }, { status: 500 });
   }
@@ -48,6 +51,7 @@ export async function POST(request: Request) {
       brand: data.brand,
       bookingType: data.bookingType,
       date: data.date,
+      endDate: data.endDate || data.date,
       timeRange: `${data.startTime} - ${data.endTime}`,
       bookingDetails: data.bookingDetails,
       requesterName: data.requesterName,
@@ -57,6 +61,7 @@ export async function POST(request: Request) {
       locationAddress: data.locationAddress,
       photographerRequired: data.photographerRequired,
       additionalStaff: [],
+      assignedStaff: [],
       notes: data.notes,
       createdAt: new Date().toISOString(),
     };

@@ -11,6 +11,8 @@ interface BookingSuccessProps {
 }
 
 export function BookingSuccess({ data, onReset }: BookingSuccessProps) {
+  const isMultiDay = data.endDate && data.endDate !== data.date;
+
   return (
     <div className={styles.card}>
       <div className={styles.header}>
@@ -45,8 +47,10 @@ export function BookingSuccess({ data, onReset }: BookingSuccessProps) {
         </div>
 
         <div className={styles.detailItem}>
-          <span className={styles.detailLabel}>Date</span>
-          <span className={styles.detailText}>{data.date}</span>
+          <span className={styles.detailLabel}>{isMultiDay ? "Date Range" : "Date"}</span>
+          <span className={styles.detailText}>
+            {isMultiDay ? `${data.date} to ${data.endDate}` : data.date}
+          </span>
         </div>
 
         <div className={styles.detailItem}>

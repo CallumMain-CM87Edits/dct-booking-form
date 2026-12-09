@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { findBookingByRef, updateBookingDecision, resubmitAmendedBooking } from "@/lib/db";
+import {
+  findBookingByRef,
+  updateBookingDecision,
+  updateAssignedStaff,
+  resubmitAmendedBooking,
+} from "@/lib/db";
 
 export const runtime = "edge";
 
@@ -22,12 +27,19 @@ export async function PATCH(
     return NextResponse.json({ error: "Booking reference not found." }, { status: 404 });
   }
 
-  // Tier 1 (ADMIN) and Tier 2 (AV_STAFF): Approve, Reject, or Amend any booking
+  // Tier 1 (ADMIN) and Tier 2 (AV_STAFF): Approve, Reject, Amend, or Assign Staff
   if (user.role === "ADMIN" || user.role === "AV_STAFF") {
+    if (body.action === "ASSIGN_STAFF") {
+      const staffList = Array.isArray(body.assignedStaff) ? body.assignedStaff : [];
+      await updateAssignedStaff(reference, staffList);
+      return NextResponse.json({ success: true, assignedStaff: staffList });
+    }
+
     if (body.action === "RESUBMIT_AMENDMENT") {
       await resubmitAmendedBooking(reference, {
         bookingDetails: body.bookingDetails ?? existing.bookingDetails,
         date: body.date ?? existing.date,
+        endDate: body.endDate ?? existing.endDate ?? existing.date,
         timeRange: body.timeRange ?? existing.timeRange,
         notes: body.notes ?? existing.notes,
       });
@@ -54,6 +66,7 @@ export async function PATCH(
     await resubmitAmendedBooking(reference, {
       bookingDetails: body.bookingDetails ?? existing.bookingDetails,
       date: body.date ?? existing.date,
+      endDate: body.endDate ?? existing.endDate ?? existing.date,
       timeRange: body.timeRange ?? existing.timeRange,
       notes: body.notes ?? existing.notes,
     });

@@ -1,4 +1,4 @@
-import { BookingSubmissionResult, BookingStatus } from "@/types/booking";
+import { BookingSubmissionResult, BookingStatus, AssignedStaffMember } from "@/types/booking";
 import { UserRole } from "@/lib/auth";
 
 export interface DbUser {
@@ -95,6 +95,19 @@ export async function listAllUsers(): Promise<Omit<DbUser, "password_hash" | "sa
   return memoryUsers.map(({ password_hash, salt, ...rest }) => rest);
 }
 
+export async function listAssignableStaff(): Promise<AssignedStaffMember[]> {
+  const db = getD1();
+  if (db) {
+    const { results } = await db
+      .prepare("SELECT id, name, email FROM users WHERE role IN ('ADMIN', 'AV_STAFF') ORDER BY name ASC")
+      .all<AssignedStaffMember>();
+    return results;
+  }
+  return memoryUsers
+    .filter((u) => u.role === "ADMIN" || u.role === "AV_STAFF")
+    .map(({ id, name, email }) => ({ id, name, email }));
+}
+
 export async function updateUserPassword(
   userId: string,
   hash: string,
@@ -134,10 +147,10 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
     await db
       .prepare(
         `INSERT INTO bookings (
-          reference, status, classification, brand, booking_type, date, time_range,
+          reference, status, classification, brand, booking_type, date, end_date, time_range,
           booking_details, requester_name, requester_email, created_by_email, location_mode,
-          location_address, photographer_required, additional_staff, notes, admin_notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          location_address, photographer_required, additional_staff, assigned_staff, notes, admin_notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         record.reference,
@@ -146,6 +159,7 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
         record.brand,
         record.bookingType,
         record.date,
+        record.endDate || record.date,
         record.timeRange,
         record.bookingDetails,
         record.requesterName,
@@ -155,6 +169,7 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
         record.locationAddress ?? null,
         record.photographerRequired ? 1 : 0,
         JSON.stringify(record.additionalStaff),
+        JSON.stringify(record.assignedStaff || []),
         record.notes ?? null,
         record.adminNotes ?? null,
         record.createdAt
@@ -170,29 +185,42 @@ export async function listBookings(): Promise<BookingSubmissionResult[]> {
   const db = getD1();
   if (db) {
     const { results } = await db
-      .prepare(`SELECT * FROM bookings ORDER BY created_at DESC`)
+      .prepare(`SELECT * FROM bookings ORDER BY date ASC, created_at DESC`)
       .all<Record<string, unknown>>();
 
-    return results.map((row) => ({
-      reference: String(row.reference),
-      status: (row.status as BookingStatus) || "Pending",
-      classification: row.classification as BookingSubmissionResult["classification"],
-      brand: row.brand as BookingSubmissionResult["brand"],
-      bookingType: row.booking_type as BookingSubmissionResult["bookingType"],
-      date: String(row.date),
-      timeRange: String(row.time_range),
-      bookingDetails: String(row.booking_details),
-      requesterName: String(row.requester_name),
-      requesterEmail: String(row.requester_email),
-      createdByEmail: row.created_by_email ? String(row.created_by_email) : String(row.requester_email),
-      locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
-      locationAddress: row.location_address ? String(row.location_address) : undefined,
-      photographerRequired: Boolean(row.photographer_required),
-      additionalStaff: JSON.parse(String(row.additional_staff || "[]")),
-      notes: row.notes ? String(row.notes) : undefined,
-      adminNotes: row.admin_notes ? String(row.admin_notes) : undefined,
-      createdAt: String(row.created_at),
-    }));
+    return results.map((row) => {
+      const startDate = String(row.date);
+      const endDate = row.end_date ? String(row.end_date) : startDate;
+      let parsedAssigned: AssignedStaffMember[] = [];
+      try {
+        parsedAssigned = JSON.parse(String(row.assigned_staff || "[]"));
+      } catch {
+        parsedAssigned = [];
+      }
+
+      return {
+        reference: String(row.reference),
+        status: (row.status as BookingStatus) || "Pending",
+        classification: row.classification as BookingSubmissionResult["classification"],
+        brand: row.brand as BookingSubmissionResult["brand"],
+        bookingType: row.booking_type as BookingSubmissionResult["bookingType"],
+        date: startDate,
+        endDate,
+        timeRange: String(row.time_range),
+        bookingDetails: String(row.booking_details),
+        requesterName: String(row.requester_name),
+        requesterEmail: String(row.requester_email),
+        createdByEmail: row.created_by_email ? String(row.created_by_email) : String(row.requester_email),
+        locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
+        locationAddress: row.location_address ? String(row.location_address) : undefined,
+        photographerRequired: Boolean(row.photographer_required),
+        additionalStaff: JSON.parse(String(row.additional_staff || "[]")),
+        assignedStaff: parsedAssigned,
+        notes: row.notes ? String(row.notes) : undefined,
+        adminNotes: row.admin_notes ? String(row.admin_notes) : undefined,
+        createdAt: String(row.created_at),
+      };
+    });
   }
 
   return [...memoryBookings];
@@ -224,11 +252,31 @@ export async function updateBookingDecision(
   return true;
 }
 
+export async function updateAssignedStaff(
+  reference: string,
+  assignedStaff: AssignedStaffMember[]
+): Promise<boolean> {
+  const db = getD1();
+  if (db) {
+    await db
+      .prepare(`UPDATE bookings SET assigned_staff = ? WHERE reference = ?`)
+      .bind(JSON.stringify(assignedStaff), reference)
+      .run();
+    return true;
+  }
+
+  const item = memoryBookings.find((b) => b.reference === reference);
+  if (!item) return false;
+  item.assignedStaff = assignedStaff;
+  return true;
+}
+
 export async function resubmitAmendedBooking(
   reference: string,
   updates: {
     bookingDetails: string;
     date: string;
+    endDate: string;
     timeRange: string;
     notes?: string;
   }
@@ -237,9 +285,16 @@ export async function resubmitAmendedBooking(
   if (db) {
     await db
       .prepare(
-        `UPDATE bookings SET booking_details = ?, date = ?, time_range = ?, notes = ?, status = 'Pending' WHERE reference = ?`
+        `UPDATE bookings SET booking_details = ?, date = ?, end_date = ?, time_range = ?, notes = ?, status = 'Pending' WHERE reference = ?`
       )
-      .bind(updates.bookingDetails, updates.date, updates.timeRange, updates.notes ?? null, reference)
+      .bind(
+        updates.bookingDetails,
+        updates.date,
+        updates.endDate || updates.date,
+        updates.timeRange,
+        updates.notes ?? null,
+        reference
+      )
       .run();
     return true;
   }
@@ -248,6 +303,7 @@ export async function resubmitAmendedBooking(
   if (!item) return false;
   item.bookingDetails = updates.bookingDetails;
   item.date = updates.date;
+  item.endDate = updates.endDate || updates.date;
   item.timeRange = updates.timeRange;
   item.notes = updates.notes;
   item.status = "Pending";

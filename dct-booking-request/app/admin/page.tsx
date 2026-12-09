@@ -2,11 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import styles from "./admin.module.css";
-import { BookingSubmissionResult, BookingStatus, BOOKING_STATUSES } from "@/types/booking";
+import {
+  BookingSubmissionResult,
+  BookingStatus,
+  BOOKING_STATUSES,
+  AssignedStaffMember,
+} from "@/types/booking";
 import { SessionUser } from "@/lib/auth";
 
 export default function AdminQueuePage() {
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
+  const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [filter, setFilter] = useState<"All" | BookingStatus>("All");
   const [loading, setLoading] = useState(true);
@@ -17,6 +23,7 @@ export default function AdminQueuePage() {
   const [editingRef, setEditingRef] = useState<string | null>(null);
   const [editDetails, setEditDetails] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
   const [editTimeRange, setEditTimeRange] = useState("");
   const [editNotes, setEditNotes] = useState("");
 
@@ -28,6 +35,7 @@ export default function AdminQueuePage() {
         const data = await res.json();
         const items: BookingSubmissionResult[] = data.bookings || [];
         setBookings(items);
+        setStaffMembers(data.staffMembers || []);
         setCurrentUser(data.currentUser || null);
         const initialNotes: Record<string, string> = {};
         items.forEach((b) => {
@@ -70,10 +78,41 @@ export default function AdminQueuePage() {
     }
   };
 
+  const handleToggleStaff = async (item: BookingSubmissionResult, member: AssignedStaffMember) => {
+    const current = item.assignedStaff || [];
+    const exists = current.some((s) => s.id === member.id);
+    const updated = exists
+      ? current.filter((s) => s.id !== member.id)
+      : [...current, member];
+
+    setSavingRef(item.reference);
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(item.reference)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ASSIGN_STAFF",
+          assignedStaff: updated,
+        }),
+      });
+
+      if (res.ok) {
+        setBookings((prev) =>
+          prev.map((b) =>
+            b.reference === item.reference ? { ...b, assignedStaff: updated } : b
+          )
+        );
+      }
+    } finally {
+      setSavingRef(null);
+    }
+  };
+
   const startTier3Edit = (item: BookingSubmissionResult) => {
     setEditingRef(item.reference);
     setEditDetails(item.bookingDetails);
     setEditDate(item.date);
+    setEditEndDate(item.endDate || item.date);
     setEditTimeRange(item.timeRange);
     setEditNotes(item.notes || "");
   };
@@ -88,6 +127,7 @@ export default function AdminQueuePage() {
           action: "RESUBMIT_AMENDMENT",
           bookingDetails: editDetails,
           date: editDate,
+          endDate: editEndDate || editDate,
           timeRange: editTimeRange,
           notes: editNotes,
         }),
@@ -131,7 +171,7 @@ export default function AdminQueuePage() {
           <h1 className={styles.title}>Production Booking Queue</h1>
           <p className={styles.subtitle}>
             {canReviewWorkflow
-              ? "Review incoming requests and hold in Approve, Amend, or Reject status."
+              ? "Review incoming requests, assign production crew, and manage Approve, Amend, or Reject status."
               : "View all submitted bookings and edit your own requests marked as needing changes."}
           </p>
         </div>
@@ -177,6 +217,7 @@ export default function AdminQueuePage() {
             currentUser?.role === "BOOKING" &&
             isCreator &&
             item.status === "Amended";
+          const isMultiDay = item.endDate && item.endDate !== item.date;
 
           return (
             <article key={item.reference} className={styles.card}>
@@ -185,6 +226,7 @@ export default function AdminQueuePage() {
                   <span className={styles.reference}>{item.reference}</span>
                   <span className={styles.tag}>{item.classification}</span>
                   <span className={styles.tag}>{item.brand}</span>
+                  {isMultiDay && <span className={styles.tag}>Multi-Day</span>}
                 </div>
                 <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
                   {item.status}
@@ -205,7 +247,7 @@ export default function AdminQueuePage() {
                 <div>
                   <div className={styles.metaLabel}>Date & Time</div>
                   <div className={styles.metaValue}>
-                    {item.date} &bull; {item.timeRange}
+                    {isMultiDay ? `${item.date} → ${item.endDate}` : item.date} &bull; {item.timeRange}
                   </div>
                 </div>
                 <div>
@@ -224,6 +266,14 @@ export default function AdminQueuePage() {
                       : "Not Required"}
                   </div>
                 </div>
+                <div>
+                  <div className={styles.metaLabel}>Assigned Crew</div>
+                  <div className={styles.metaValue}>
+                    {item.assignedStaff && item.assignedStaff.length > 0
+                      ? item.assignedStaff.map((s) => s.name).join(", ")
+                      : "Unassigned"}
+                  </div>
+                </div>
               </div>
 
               {item.adminNotes && (
@@ -237,12 +287,22 @@ export default function AdminQueuePage() {
                   <div className={styles.metaLabel}>Amend Your Booking Details</div>
                   <div className={styles.metaGrid}>
                     <div>
-                      <div className={styles.metaLabel}>Date (YYYY-MM-DD)</div>
+                      <div className={styles.metaLabel}>Start Date</div>
                       <input
                         type="date"
                         className={styles.noteInput}
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <div className={styles.metaLabel}>End Date</div>
+                      <input
+                        type="date"
+                        min={editDate}
+                        className={styles.noteInput}
+                        value={editEndDate}
+                        onChange={(e) => setEditEndDate(e.target.value)}
                       />
                     </div>
                     <div>
@@ -306,6 +366,51 @@ export default function AdminQueuePage() {
 
                   {canReviewWorkflow && (
                     <div className={styles.decisionBar}>
+                      {staffMembers.length > 0 && (
+                        <div>
+                          <div className={styles.metaLabel} style={{ marginBottom: "6px" }}>
+                            Assign Production Staff
+                          </div>
+                          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                            {staffMembers.map((member) => {
+                              const isAssigned = (item.assignedStaff || []).some(
+                                (s) => s.id === member.id
+                              );
+                              return (
+                                <label
+                                  key={member.id}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    padding: "4px 10px",
+                                    borderRadius: "4px",
+                                    border: "1px solid var(--color-border)",
+                                    backgroundColor: isAssigned
+                                      ? "var(--color-primary-light)"
+                                      : "var(--color-bg-card)",
+                                    color: isAssigned
+                                      ? "var(--color-primary)"
+                                      : "var(--color-text-main)",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isAssigned}
+                                    disabled={savingRef === item.reference}
+                                    onChange={() => handleToggleStaff(item, member)}
+                                  />
+                                  {member.name}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       <input
                         type="text"
                         className={styles.noteInput}

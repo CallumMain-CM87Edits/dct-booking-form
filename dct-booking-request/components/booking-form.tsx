@@ -44,6 +44,7 @@ export function BookingForm() {
       brand: "Energy Voice",
       bookingType: "Record and Edit",
       date: getTodayISO(),
+      endDate: getTodayISO(),
       startTime: "09:00",
       endTime: "17:00",
       locationMode: "Online Only",
@@ -66,11 +67,25 @@ export function BookingForm() {
   }, [setValue]);
 
   const selectedLocationMode = watch("locationMode");
+  const startDateValue = watch("date");
+  const endDateValue = watch("endDate");
 
   const setRelativeDate = (daysAhead: number) => {
     const target = new Date();
     target.setDate(target.getDate() + daysAhead);
-    setValue("date", target.toISOString().split("T")[0], { shouldValidate: true });
+    const iso = target.toISOString().split("T")[0];
+    setValue("date", iso, { shouldValidate: true });
+    if (!endDateValue || endDateValue < iso) {
+      setValue("endDate", iso, { shouldValidate: true });
+    }
+  };
+
+  const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newStart = e.target.value;
+    setValue("date", newStart, { shouldValidate: true });
+    if (!endDateValue || endDateValue < newStart) {
+      setValue("endDate", newStart, { shouldValidate: true });
+    }
   };
 
   const onSubmit = async (values: BookingFormValues) => {
@@ -119,7 +134,7 @@ export function BookingForm() {
       <div className={styles.header}>
         <h1 className={styles.title}>Energy Video Booking Form</h1>
         <p className={styles.subtitle}>
-          Schedule filming, podcast recording, and studio sessions for Energy Voice and E-FWD.
+          Schedule single-day or multi-day filming, podcast recording, and studio sessions for Energy Voice and E-FWD.
         </p>
       </div>
 
@@ -250,18 +265,20 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* Schedule */}
+      {/* Schedule (Multi-Day Support) */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
           <div className={styles.cardTitle}>Schedule</div>
-          <div className={styles.cardDescription}>Pick date and time or click presets</div>
+          <div className={styles.cardDescription}>
+            Select start and end dates (set identical dates for single-day shoots) and daily call times
+          </div>
         </div>
         <div className={styles.cardContent}>
-          <div className={styles.grid3}>
+          <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <label className={styles.label}>
-                  Date <span className={styles.required}>*</span>
+                  Start Date <span className={styles.required}>*</span>
                 </label>
                 <div style={{ display: "flex", gap: "4px" }}>
                   <button
@@ -290,11 +307,27 @@ export function BookingForm() {
               <input
                 type="date"
                 {...register("date")}
+                onChange={handleStartDateChange}
                 className={`${styles.input} ${errors.date ? styles.inputError : ""}`}
               />
               {errors.date && <span className={styles.errorMessage}>{errors.date.message}</span>}
             </div>
 
+            <div className={styles.fieldGroup}>
+              <label className={styles.label}>
+                End Date <span className={styles.required}>*</span>
+              </label>
+              <input
+                type="date"
+                min={startDateValue}
+                {...register("endDate")}
+                className={`${styles.input} ${errors.endDate ? styles.inputError : ""}`}
+              />
+              {errors.endDate && <span className={styles.errorMessage}>{errors.endDate.message}</span>}
+            </div>
+          </div>
+
+          <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>
                 Start Time <span className={styles.required}>*</span>

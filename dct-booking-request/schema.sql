@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   brand TEXT NOT NULL,
   booking_type TEXT NOT NULL,
   date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
   time_range TEXT NOT NULL,
   booking_details TEXT NOT NULL,
   requester_name TEXT NOT NULL,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   location_address TEXT,
   photographer_required INTEGER NOT NULL DEFAULT 0,
   additional_staff TEXT NOT NULL DEFAULT '[]',
+  assigned_staff TEXT NOT NULL DEFAULT '[]',
   notes TEXT,
   admin_notes TEXT,
   created_at TEXT NOT NULL

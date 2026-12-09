@@ -79,6 +79,15 @@ export function NavBar() {
             New Request
           </Link>
           <Link
+            href="/calendar"
+            style={{
+              color: pathname === "/calendar" ? "var(--color-primary)" : "var(--color-text-main)",
+              textDecoration: "none",
+            }}
+          >
+            Calendar
+          </Link>
+          <Link
             href="/admin"
             style={{
               color: pathname === "/admin" ? "var(--color-primary)" : "var(--color-text-main)",
