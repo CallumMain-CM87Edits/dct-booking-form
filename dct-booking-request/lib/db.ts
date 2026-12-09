@@ -149,8 +149,9 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
         `INSERT INTO bookings (
           reference, status, classification, brand, booking_type, date, end_date, time_range,
           booking_details, requester_name, requester_email, created_by_email, location_mode,
-          location_address, photographer_required, additional_staff, assigned_staff, notes, admin_notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          location_address, photographer_required, additional_staff, assigned_staff,
+          frameio_url, sharepoint_url, notes, admin_notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         record.reference,
@@ -170,6 +171,8 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
         record.photographerRequired ? 1 : 0,
         JSON.stringify(record.additionalStaff),
         JSON.stringify(record.assignedStaff || []),
+        record.frameioUrl ?? null,
+        record.sharepointUrl ?? null,
         record.notes ?? null,
         record.adminNotes ?? null,
         record.createdAt
@@ -181,6 +184,42 @@ export async function saveBooking(record: BookingSubmissionResult): Promise<void
   memoryBookings.unshift(record);
 }
 
+function mapBookingRow(row: Record<string, unknown>): BookingSubmissionResult {
+  const startDate = String(row.date);
+  const endDate = row.end_date ? String(row.end_date) : startDate;
+  let parsedAssigned: AssignedStaffMember[] = [];
+  try {
+    parsedAssigned = JSON.parse(String(row.assigned_staff || "[]"));
+  } catch {
+    parsedAssigned = [];
+  }
+
+  return {
+    reference: String(row.reference),
+    status: (row.status as BookingStatus) || "Pending",
+    classification: row.classification as BookingSubmissionResult["classification"],
+    brand: row.brand as BookingSubmissionResult["brand"],
+    bookingType: row.booking_type as BookingSubmissionResult["bookingType"],
+    date: startDate,
+    endDate,
+    timeRange: String(row.time_range),
+    bookingDetails: String(row.booking_details),
+    requesterName: String(row.requester_name),
+    requesterEmail: String(row.requester_email),
+    createdByEmail: row.created_by_email ? String(row.created_by_email) : String(row.requester_email),
+    locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
+    locationAddress: row.location_address ? String(row.location_address) : undefined,
+    photographerRequired: Boolean(row.photographer_required),
+    additionalStaff: JSON.parse(String(row.additional_staff || "[]")),
+    assignedStaff: parsedAssigned,
+    frameioUrl: row.frameio_url ? String(row.frameio_url) : undefined,
+    sharepointUrl: row.sharepoint_url ? String(row.sharepoint_url) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    adminNotes: row.admin_notes ? String(row.admin_notes) : undefined,
+    createdAt: String(row.created_at),
+  };
+}
+
 export async function listBookings(): Promise<BookingSubmissionResult[]> {
   const db = getD1();
   if (db) {
@@ -188,47 +227,23 @@ export async function listBookings(): Promise<BookingSubmissionResult[]> {
       .prepare(`SELECT * FROM bookings ORDER BY date ASC, created_at DESC`)
       .all<Record<string, unknown>>();
 
-    return results.map((row) => {
-      const startDate = String(row.date);
-      const endDate = row.end_date ? String(row.end_date) : startDate;
-      let parsedAssigned: AssignedStaffMember[] = [];
-      try {
-        parsedAssigned = JSON.parse(String(row.assigned_staff || "[]"));
-      } catch {
-        parsedAssigned = [];
-      }
-
-      return {
-        reference: String(row.reference),
-        status: (row.status as BookingStatus) || "Pending",
-        classification: row.classification as BookingSubmissionResult["classification"],
-        brand: row.brand as BookingSubmissionResult["brand"],
-        bookingType: row.booking_type as BookingSubmissionResult["bookingType"],
-        date: startDate,
-        endDate,
-        timeRange: String(row.time_range),
-        bookingDetails: String(row.booking_details),
-        requesterName: String(row.requester_name),
-        requesterEmail: String(row.requester_email),
-        createdByEmail: row.created_by_email ? String(row.created_by_email) : String(row.requester_email),
-        locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
-        locationAddress: row.location_address ? String(row.location_address) : undefined,
-        photographerRequired: Boolean(row.photographer_required),
-        additionalStaff: JSON.parse(String(row.additional_staff || "[]")),
-        assignedStaff: parsedAssigned,
-        notes: row.notes ? String(row.notes) : undefined,
-        adminNotes: row.admin_notes ? String(row.admin_notes) : undefined,
-        createdAt: String(row.created_at),
-      };
-    });
+    return results.map(mapBookingRow);
   }
 
   return [...memoryBookings];
 }
 
 export async function findBookingByRef(reference: string): Promise<BookingSubmissionResult | null> {
-  const all = await listBookings();
-  return all.find((b) => b.reference === reference) ?? null;
+  const normalized = reference.trim().toUpperCase();
+  const db = getD1();
+  if (db) {
+    const row = await db
+      .prepare(`SELECT * FROM bookings WHERE UPPER(reference) = ?`)
+      .bind(normalized)
+      .first<Record<string, unknown>>();
+    return row ? mapBookingRow(row) : null;
+  }
+  return memoryBookings.find((b) => b.reference.toUpperCase() === normalized) ?? null;
 }
 
 export async function updateBookingDecision(
@@ -268,6 +283,30 @@ export async function updateAssignedStaff(
   const item = memoryBookings.find((b) => b.reference === reference);
   if (!item) return false;
   item.assignedStaff = assignedStaff;
+  return true;
+}
+
+export async function updateBookingDeliverableLinks(
+  reference: string,
+  frameioUrl?: string,
+  sharepointUrl?: string
+): Promise<boolean> {
+  const cleanFrameio = frameioUrl?.trim() || null;
+  const cleanSharepoint = sharepointUrl?.trim() || null;
+
+  const db = getD1();
+  if (db) {
+    await db
+      .prepare(`UPDATE bookings SET frameio_url = ?, sharepoint_url = ? WHERE reference = ?`)
+      .bind(cleanFrameio, cleanSharepoint, reference)
+      .run();
+    return true;
+  }
+
+  const item = memoryBookings.find((b) => b.reference === reference);
+  if (!item) return false;
+  item.frameioUrl = cleanFrameio || undefined;
+  item.sharepointUrl = cleanSharepoint || undefined;
   return true;
 }
 

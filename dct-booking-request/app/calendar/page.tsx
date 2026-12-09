@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import styles from "./calendar.module.css";
 import { BookingSubmissionResult, AssignedStaffMember } from "@/types/booking";
 import { SessionUser } from "@/lib/auth";
@@ -94,11 +95,10 @@ export default function ProductionCalendarPage() {
     }
   };
 
-  // Build 35 or 42 day grid starting Monday
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const firstDayOfMonth = new Date(year, month, 1);
-  const startOffset = (firstDayOfMonth.getDay() + 6) % 7; // Monday = 0
+  const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
   const gridStart = new Date(year, month, 1 - startOffset);
 
   const days: Date[] = [];
@@ -107,7 +107,6 @@ export default function ProductionCalendarPage() {
     d.setDate(gridStart.getDate() + i);
     days.push(d);
   }
-  // Trim trailing week if entirely in next month
   if (days[35].getMonth() !== month) {
     days.splice(35, 7);
   }
@@ -210,26 +209,37 @@ export default function ProductionCalendarPage() {
         </label>
       </div>
 
-      {/* Selected Booking Detail & Staff Assignment Drawer */}
       {selectedBooking && (
         <section className={styles.detailCard}>
           <div className={styles.detailHeader}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <span style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--color-primary)", fontSize: "15px" }}>
+              <Link
+                href={`/bookings/${encodeURIComponent(selectedBooking.reference)}`}
+                style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--color-primary)", fontSize: "15px", textDecoration: "underline" }}
+              >
                 {selectedBooking.reference}
-              </span>
+              </Link>
               <span style={{ fontSize: "12px", fontWeight: 600, padding: "2px 8px", borderRadius: "3px", backgroundColor: "var(--color-primary-light)", color: "var(--color-primary)" }}>
                 {selectedBooking.brand} &bull; {selectedBooking.status}
               </span>
             </div>
 
-            <button
-              type="button"
-              className={styles.navBtn}
-              onClick={() => setSelectedRef(null)}
-            >
-              Close Details
-            </button>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <Link
+                href={`/bookings/${encodeURIComponent(selectedBooking.reference)}`}
+                className={styles.navBtn}
+                style={{ textDecoration: "none" }}
+              >
+                Full Page &amp; Deliverable Links &rarr;
+              </Link>
+              <button
+                type="button"
+                className={styles.navBtn}
+                onClick={() => setSelectedRef(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
 
           <div className={styles.detailGrid}>
@@ -335,7 +345,6 @@ export default function ProductionCalendarPage() {
         </section>
       )}
 
-      {/* Calendar Grid */}
       {loading ? (
         <div style={{ textAlign: "center", padding: "40px", color: "var(--color-text-subtle)" }}>
           Loading production calendar...

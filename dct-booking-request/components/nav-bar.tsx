@@ -47,7 +47,16 @@ export function NavBar() {
         zIndex: 100,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+      <Link
+        href="/"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          textDecoration: "none",
+          color: "var(--color-text-main)",
+        }}
+      >
         <img
           src="/brand-logo.png"
           alt="Energy Video Production System"
@@ -56,7 +65,7 @@ export function NavBar() {
         <span style={{ fontSize: "14px", fontWeight: 600 }}>
           Energy Video Production System
         </span>
-      </div>
+      </Link>
 
       {user && (
         <nav
@@ -73,6 +82,15 @@ export function NavBar() {
             href="/"
             style={{
               color: pathname === "/" ? "var(--color-primary)" : "var(--color-text-main)",
+              textDecoration: "none",
+            }}
+          >
+            Dashboard
+          </Link>
+          <Link
+            href="/new"
+            style={{
+              color: pathname === "/new" ? "var(--color-primary)" : "var(--color-text-main)",
               textDecoration: "none",
             }}
           >
@@ -107,6 +125,22 @@ export function NavBar() {
               Manage Users
             </Link>
           )}
+          <a
+            href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              padding: "4px 10px",
+              borderRadius: "4px",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              textDecoration: "none",
+              fontSize: "12px",
+              fontWeight: 600,
+            }}
+          >
+            Travel Booking &nearr;
+          </a>
           <span
             style={{
               fontSize: "11px",

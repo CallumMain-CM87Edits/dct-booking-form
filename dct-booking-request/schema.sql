@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   photographer_required INTEGER NOT NULL DEFAULT 0,
   additional_staff TEXT NOT NULL DEFAULT '[]',
   assigned_staff TEXT NOT NULL DEFAULT '[]',
+  frameio_url TEXT,
+  sharepoint_url TEXT,
   notes TEXT,
   admin_notes TEXT,
   created_at TEXT NOT NULL

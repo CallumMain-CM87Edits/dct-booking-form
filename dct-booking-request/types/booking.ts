@@ -95,7 +95,6 @@ export const bookingFormSchema = z
   .refine(
     (data) => {
       if (!data.startTime || !data.endTime) return true;
-      // Only require endTime > startTime on single-day bookings
       if (data.date === data.endDate) {
         return timeToMinutes(data.endTime) > timeToMinutes(data.startTime);
       }
@@ -139,6 +138,8 @@ export interface BookingSubmissionResult {
   photographerRequired: boolean;
   additionalStaff: AdditionalStaff[];
   assignedStaff: AssignedStaffMember[];
+  frameioUrl?: string;
+  sharepointUrl?: string;
   notes?: string;
   adminNotes?: string;
   createdAt: string;

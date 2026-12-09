@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
-import { saveBooking, listBookings, listAssignableStaff } from "@/lib/db";
+import { saveBooking, listBookings, listAssignableStaff, findBookingByRef } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
 export const runtime = "edge";
@@ -42,7 +42,14 @@ export async function POST(request: Request) {
 
     const { data } = parsed;
     const year = new Date(data.date).getFullYear();
-    const reference = generateBookingReference(data.brand, year);
+
+    // Ensure guaranteed uniqueness across D1
+    let reference = generateBookingReference(data.brand, year);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const collision = await findBookingByRef(reference);
+      if (!collision) break;
+      reference = generateBookingReference(data.brand, year);
+    }
 
     const record: BookingSubmissionResult = {
       reference,

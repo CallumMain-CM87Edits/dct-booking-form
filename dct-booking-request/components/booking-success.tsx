@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import styles from "./booking-success.module.css";
 import { BookingSubmissionResult } from "@/types/booking";
 import { Check } from "lucide-react";
@@ -27,8 +28,14 @@ export function BookingSuccess({ data, onReset }: BookingSuccessProps) {
 
       <div className={styles.referenceBox}>
         <div>
-          <div className={styles.referenceLabel}>Booking Reference</div>
-          <div className={styles.referenceValue}>{data.reference}</div>
+          <div className={styles.referenceLabel}>Unique Booking Reference & Direct Link</div>
+          <Link
+            href={`/bookings/${encodeURIComponent(data.reference)}`}
+            className={styles.referenceValue}
+            style={{ textDecoration: "underline" }}
+          >
+            {data.reference}
+          </Link>
         </div>
         <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
           {data.classification}
@@ -73,7 +80,21 @@ export function BookingSuccess({ data, onReset }: BookingSuccessProps) {
         <div className={styles.detailsContent}>{data.bookingDetails}</div>
       </div>
 
-      <div className={styles.buttonContainer}>
+      <div className={styles.buttonContainer} style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
+        <Link
+          href={`/bookings/${encodeURIComponent(data.reference)}`}
+          style={{
+            padding: "9px 16px",
+            borderRadius: "4px",
+            backgroundColor: "var(--color-primary)",
+            color: "#ffffff",
+            fontWeight: 600,
+            fontSize: "13px",
+            textDecoration: "none",
+          }}
+        >
+          Open Booking Page
+        </Link>
         <button className={styles.buttonSecondary} onClick={onReset}>
           Create Another Booking
         </button>

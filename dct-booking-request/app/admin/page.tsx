@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import styles from "./admin.module.css";
 import {
   BookingSubmissionResult,
@@ -15,6 +16,7 @@ export default function AdminQueuePage() {
   const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [filter, setFilter] = useState<"All" | BookingStatus>("All");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [savingRef, setSavingRef] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
@@ -161,8 +163,25 @@ export default function AdminQueuePage() {
   const canReviewWorkflow =
     currentUser?.role === "ADMIN" || currentUser?.role === "AV_STAFF";
 
-  const filteredBookings =
-    filter === "All" ? bookings : bookings.filter((b) => b.status === filter);
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const filteredBookings = bookings.filter((b) => {
+    if (filter !== "All" && b.status !== filter) return false;
+    if (!trimmedSearch) return true;
+    const crewNames = (b.assignedStaff || []).map((s) => s.name).join(" ");
+    const haystack = [
+      b.reference,
+      b.requesterName,
+      b.requesterEmail,
+      b.brand,
+      b.bookingType,
+      b.bookingDetails,
+      b.locationAddress || "",
+      crewNames,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(trimmedSearch);
+  });
 
   return (
     <div className={styles.wrapper}>
@@ -172,7 +191,7 @@ export default function AdminQueuePage() {
           <p className={styles.subtitle}>
             {canReviewWorkflow
               ? "Review incoming requests, assign production crew, and manage Approve, Amend, or Reject status."
-              : "View all submitted bookings and edit your own requests marked as needing changes."}
+              : "View all submitted bookings, open direct booking links, and edit your own requests marked as needing changes."}
           </p>
         </div>
 
@@ -180,6 +199,14 @@ export default function AdminQueuePage() {
           Refresh Queue
         </button>
       </div>
+
+      <input
+        type="search"
+        className={styles.noteInput}
+        placeholder="Search bookings by reference, requester, keyword, location, or assigned crew..."
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+      />
 
       <div className={styles.filterRow}>
         {(["All", ...BOOKING_STATUSES] as const).map((tab) => {
@@ -206,7 +233,7 @@ export default function AdminQueuePage() {
         <div className={styles.emptyState}>Loading booking requests...</div>
       ) : filteredBookings.length === 0 ? (
         <div className={styles.emptyState}>
-          No bookings found under &ldquo;{filter}&rdquo;.
+          No bookings found matching your current filter.
         </div>
       ) : (
         filteredBookings.map((item) => {
@@ -223,14 +250,30 @@ export default function AdminQueuePage() {
             <article key={item.reference} className={styles.card}>
               <div className={styles.cardHeader}>
                 <div className={styles.refGroup}>
-                  <span className={styles.reference}>{item.reference}</span>
+                  <Link
+                    href={`/bookings/${encodeURIComponent(item.reference)}`}
+                    className={styles.reference}
+                    style={{ textDecoration: "underline" }}
+                  >
+                    {item.reference}
+                  </Link>
                   <span className={styles.tag}>{item.classification}</span>
                   <span className={styles.tag}>{item.brand}</span>
                   {isMultiDay && <span className={styles.tag}>Multi-Day</span>}
+                  {item.frameioUrl && <span className={styles.tag}>Frame.io</span>}
+                  {item.sharepointUrl && <span className={styles.tag}>SharePoint</span>}
                 </div>
-                <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
-                  {item.status}
-                </span>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <Link
+                    href={`/bookings/${encodeURIComponent(item.reference)}`}
+                    style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}
+                  >
+                    Open / Add Links &rarr;
+                  </Link>
+                  <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
+                    {item.status}
+                  </span>
+                </div>
               </div>
 
               <div className={styles.metaGrid}>
