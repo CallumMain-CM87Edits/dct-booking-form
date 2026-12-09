@@ -3,6 +3,14 @@ import { z } from "zod";
 export const CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
 export const BRANDS = ["Energy Voice", "E-FWD"] as const;
 export const BOOKING_TYPES = ["Record and Edit", "Record Only", "Edit Only"] as const;
+export const EFWD_FORMATS = [
+  "Big Step FWD",
+  "FWD Thinking",
+  "Mega Moment",
+  "Cinematic Adverts",
+  "Show Floor Record",
+  "Editorial",
+] as const;
 export const LOCATION_MODES = ["Online Only", "Physical Location"] as const;
 export const ADDITIONAL_STAFF_OPTIONS = ["Photographer"] as const;
 export const BOOKING_STATUSES = ["Pending", "Approved", "Rejected", "Amended"] as const;
@@ -10,6 +18,7 @@ export const BOOKING_STATUSES = ["Pending", "Approved", "Rejected", "Amended"] a
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type Brand = (typeof BRANDS)[number];
 export type BookingType = (typeof BOOKING_TYPES)[number];
+export type EfwdFormat = (typeof EFWD_FORMATS)[number];
 export type LocationMode = (typeof LOCATION_MODES)[number];
 export type AdditionalStaff = (typeof ADDITIONAL_STAFF_OPTIONS)[number];
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
@@ -41,6 +50,7 @@ export const bookingFormSchema = z
     brand: z.enum(BRANDS, {
       errorMap: () => ({ message: "Select an active brand." }),
     }),
+    efwdFormat: z.string().optional(),
     bookingType: z.enum(BOOKING_TYPES, {
       errorMap: () => ({ message: "Select a booking type." }),
     }),
@@ -84,6 +94,18 @@ export const bookingFormSchema = z
   })
   .refine(
     (data) => {
+      if (data.brand === "E-FWD") {
+        return !!data.efwdFormat && (EFWD_FORMATS as readonly string[]).includes(data.efwdFormat);
+      }
+      return true;
+    },
+    {
+      message: "Select an E-FWD format.",
+      path: ["efwdFormat"],
+    }
+  )
+  .refine(
+    (data) => {
       if (!data.date || !data.endDate) return true;
       return data.endDate >= data.date;
     },
@@ -125,6 +147,7 @@ export interface BookingSubmissionResult {
   status: BookingStatus;
   classification: Classification;
   brand: Brand;
+  efwdFormat?: string;
   bookingType: BookingType;
   date: string;
   endDate: string;

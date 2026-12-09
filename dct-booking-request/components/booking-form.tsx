@@ -11,6 +11,7 @@ import {
   CLASSIFICATIONS,
   BRANDS,
   BOOKING_TYPES,
+  EFWD_FORMATS,
   LOCATION_MODES,
 } from "@/types/booking";
 import { LocationSearch } from "./location-search";
@@ -42,6 +43,7 @@ export function BookingForm() {
     defaultValues: {
       classification: "Editorial",
       brand: "Energy Voice",
+      efwdFormat: "",
       bookingType: "Record and Edit",
       date: getTodayISO(),
       endDate: getTodayISO(),
@@ -66,6 +68,7 @@ export function BookingForm() {
       .catch(() => {});
   }, [setValue]);
 
+  const selectedBrand = watch("brand");
   const selectedLocationMode = watch("locationMode");
   const startDateValue = watch("date");
   const endDateValue = watch("endDate");
@@ -92,11 +95,16 @@ export function BookingForm() {
     setLoading(true);
     setApiError(null);
 
+    const payload = {
+      ...values,
+      efwdFormat: values.brand === "E-FWD" ? values.efwdFormat : undefined,
+    };
+
     try {
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -221,6 +229,13 @@ export function BookingForm() {
               </label>
               <select
                 {...register("brand")}
+                onChange={(e) => {
+                  const nextBrand = e.target.value as BookingFormValues["brand"];
+                  setValue("brand", nextBrand, { shouldValidate: true });
+                  if (nextBrand !== "E-FWD") {
+                    setValue("efwdFormat", "", { shouldValidate: true });
+                  }
+                }}
                 className={`${styles.select} ${errors.brand ? styles.inputError : ""}`}
               >
                 {BRANDS.map((brand) => (
@@ -247,6 +262,28 @@ export function BookingForm() {
               )}
             </div>
           </div>
+
+          {selectedBrand === "E-FWD" && (
+            <div className={styles.fieldGroup}>
+              <label className={styles.label}>
+                E-FWD Series / Format <span className={styles.required}>*</span>
+              </label>
+              <select
+                {...register("efwdFormat")}
+                className={`${styles.select} ${errors.efwdFormat ? styles.inputError : ""}`}
+              >
+                <option value="">Select an E-FWD format...</option>
+                {EFWD_FORMATS.map((fmt) => (
+                  <option key={fmt} value={fmt}>
+                    {fmt}
+                  </option>
+                ))}
+              </select>
+              {errors.efwdFormat && (
+                <span className={styles.errorMessage}>{errors.efwdFormat.message}</span>
+              )}
+            </div>
+          )}
 
           <div className={styles.fieldGroup}>
             <label className={styles.label}>

@@ -43,7 +43,6 @@ export async function POST(request: Request) {
     const { data } = parsed;
     const year = new Date(data.date).getFullYear();
 
-    // Ensure guaranteed uniqueness across D1
     let reference = generateBookingReference(data.brand, year);
     for (let attempt = 0; attempt < 5; attempt++) {
       const collision = await findBookingByRef(reference);
@@ -51,12 +50,18 @@ export async function POST(request: Request) {
       reference = generateBookingReference(data.brand, year);
     }
 
+    const combinedBookingType =
+      data.brand === "E-FWD" && data.efwdFormat
+        ? (`${data.efwdFormat} (${data.bookingType})` as BookingSubmissionResult["bookingType"])
+        : data.bookingType;
+
     const record: BookingSubmissionResult = {
       reference,
       status: "Pending",
       classification: data.classification,
       brand: data.brand,
-      bookingType: data.bookingType,
+      efwdFormat: data.brand === "E-FWD" ? data.efwdFormat : undefined,
+      bookingType: combinedBookingType,
       date: data.date,
       endDate: data.endDate || data.date,
       timeRange: `${data.startTime} - ${data.endTime}`,
