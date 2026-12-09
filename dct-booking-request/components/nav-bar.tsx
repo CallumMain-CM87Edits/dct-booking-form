@@ -78,7 +78,7 @@ export function NavBar() {
         }}
       >
         <img
-          src="/brand-logo.png"
+          src="/brand-logo.svg"
           alt=""
           aria-hidden="true"
           className="brand-logo"
