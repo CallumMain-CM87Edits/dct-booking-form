@@ -10,9 +10,15 @@ export interface SessionUser {
   mustResetPassword: boolean;
 }
 
-export const INITIAL_ADMIN_EMAIL = "callun.main@gmail.com";
 const SESSION_COOKIE_NAME = "dct_session";
-const SECRET_KEY = process.env.AUTH_SECRET || "dct-media-signing-secret-2026-v1";
+
+function getSecretKey(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    throw new Error("AUTH_SECRET environment variable is not configured.");
+  }
+  return secret;
+}
 
 function bufferToHex(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer))
@@ -76,7 +82,7 @@ async function signPayload(payload: string): Promise<string> {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(SECRET_KEY),
+    encoder.encode(getSecretKey()),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
