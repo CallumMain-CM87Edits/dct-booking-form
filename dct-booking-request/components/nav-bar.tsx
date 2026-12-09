@@ -47,21 +47,14 @@ export function NavBar() {
         zIndex: 100,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <div
-          style={{
-            padding: "2px 6px",
-            backgroundColor: "var(--color-primary)",
-            color: "#fff",
-            fontSize: "11px",
-            fontWeight: "bold",
-            borderRadius: "3px",
-          }}
-        >
-          DCT
-        </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <img
+          src="/brand-logo.png"
+          alt="Energy Video Production System"
+          className="brand-logo"
+        />
         <span style={{ fontSize: "14px", fontWeight: 600 }}>
-          DCT Media Production Operations
+          Energy Video Production System
         </span>
       </div>
 
