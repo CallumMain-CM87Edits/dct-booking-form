@@ -1,0 +1,33 @@
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('ADMIN', 'AV_STAFF', 'BOOKING')),
+  password_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  must_reset_password INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  reference TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'Pending',
+  classification TEXT NOT NULL,
+  brand TEXT NOT NULL,
+  booking_type TEXT NOT NULL,
+  date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  time_range TEXT NOT NULL,
+  booking_details TEXT NOT NULL,
+  requester_name TEXT NOT NULL,
+  requester_email TEXT NOT NULL,
+  created_by_email TEXT,
+  location_mode TEXT NOT NULL,
+  location_address TEXT,
+  photographer_required INTEGER NOT NULL DEFAULT 0,
+  additional_staff TEXT NOT NULL DEFAULT '[]',
+  assigned_staff TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  admin_notes TEXT,
+  created_at TEXT NOT NULL
+);
