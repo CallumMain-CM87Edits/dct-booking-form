@@ -280,6 +280,7 @@ export default function AdminQueuePage() {
                   <span className={styles.tag}>{item.classification}</span>
                   <span className={styles.tag}>{item.brand}</span>
                   {isMultiDay && <span className={styles.tag}>Multi-Day</span>}
+                  {item.staffMasterUrl && <span className={styles.tag}>Staff Master</span>}
                   {item.frameioUrl && <span className={styles.tag}>Frame.io</span>}
                   {item.sharepointUrl && <span className={styles.tag}>SharePoint</span>}
                 </div>

@@ -1,87 +1,109 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
-import { saveBooking, listBookings, listAssignableStaff, findBookingByRef } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { insertBooking, listBookings, findBookingByRef } from "@/lib/db";
+import { getSessionUserFromRequest } from "@/lib/auth";
+import { listStaffUsers } from "@/lib/users";
 
 export const runtime = "edge";
 
-export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export async function GET(request: NextRequest) {
   try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const [bookings, staffMembers] = await Promise.all([
       listBookings(),
-      listAssignableStaff(),
+      listStaffUsers(),
     ]);
-    return NextResponse.json({ bookings, staffMembers, currentUser: user }, { status: 200 });
-  } catch {
-    return NextResponse.json({ error: "Failed to load booking queue." }, { status: 500 });
+
+    return NextResponse.json(
+      {
+        bookings,
+        staffMembers,
+        currentUser: user,
+      },
+      { status: 200 }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Database error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export async function POST(request: NextRequest) {
   try {
-    const rawData = await request.json();
-    const parsed = bookingFormSchema.safeParse(rawData);
+    const user = await getSessionUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    if (!parsed.success) {
+    const rawBody = await request.json();
+    const validation = bookingFormSchema.safeParse(rawBody);
+
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Invalid submission data", issues: parsed.error.format() },
+        {
+          error: "Validation failed",
+          details: validation.error.flatten().fieldErrors,
+        },
         { status: 400 }
       );
     }
 
-    const { data } = parsed;
-    const year = new Date(data.date).getFullYear();
+    const data = validation.data;
+    const submittedAt = new Date().toISOString();
 
-    let reference = generateBookingReference(data.brand, year);
+    let reference = generateBookingReference(data.brand, data.date);
     for (let attempt = 0; attempt < 5; attempt++) {
-      const collision = await findBookingByRef(reference);
-      if (!collision) break;
-      reference = generateBookingReference(data.brand, year);
+      const existing = await findBookingByRef(reference);
+      if (!existing) break;
+      reference = generateBookingReference(data.brand, data.date);
     }
 
-    const combinedBookingType =
+    const formattedBookingType =
       data.brand === "E-FWD" && data.efwdFormat
-        ? (`${data.efwdFormat} (${data.bookingType})` as BookingSubmissionResult["bookingType"])
+        ? `${data.efwdFormat} — ${data.bookingType}`
         : data.bookingType;
 
     const record: BookingSubmissionResult = {
+      id: crypto.randomUUID(),
       reference,
       status: "Pending",
       classification: data.classification,
+      requesterName: data.requesterName,
+      requesterEmail: data.requesterEmail,
       brand: data.brand,
       efwdFormat: data.brand === "E-FWD" ? data.efwdFormat : undefined,
-      bookingType: combinedBookingType,
+      bookingType: formattedBookingType,
+      bookingDetails: data.bookingDetails,
       date: data.date,
       endDate: data.endDate || data.date,
       timeRange: `${data.startTime} - ${data.endTime}`,
-      bookingDetails: data.bookingDetails,
-      requesterName: data.requesterName,
-      requesterEmail: data.requesterEmail,
-      createdByEmail: user.email,
       locationMode: data.locationMode,
-      locationAddress: data.locationAddress,
+      locationAddress:
+        data.locationMode === "Physical Location"
+          ? data.locationAddress
+          : undefined,
       photographerRequired: data.photographerRequired,
-      additionalStaff: [],
+      additionalStaff: data.additionalStaff,
       assignedStaff: [],
+      staffMasterUrl: data.staffMasterUrl?.trim() || undefined,
       notes: data.notes,
-      createdAt: new Date().toISOString(),
+      createdByEmail: user.email,
+      submittedAt,
     };
 
-    await saveBooking(record);
+    await insertBooking(record);
 
     return NextResponse.json(record, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Internal scheduling service failure." }, { status: 500 });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to persist booking record to D1 database.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

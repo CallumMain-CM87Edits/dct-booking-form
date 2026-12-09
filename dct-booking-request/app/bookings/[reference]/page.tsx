@@ -31,7 +31,8 @@ export default function BookingDetailPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
-  // Post-booking deliverable links state
+  // SharePoint Staff Master & Post-Booking Deliverable Links state
+  const [staffMasterInput, setStaffMasterInput] = useState("");
   const [frameioInput, setFrameioInput] = useState("");
   const [sharepointInput, setSharepointInput] = useState("");
   const [savingLinks, setSavingLinks] = useState(false);
@@ -56,6 +57,7 @@ export default function BookingDetailPage() {
       .then((data) => {
         if (data?.booking) {
           setBooking(data.booking);
+          setStaffMasterInput(data.booking.staffMasterUrl || "");
           setFrameioInput(data.booking.frameioUrl || "");
           setSharepointInput(data.booking.sharepointUrl || "");
           setAdminNotes(data.booking.adminNotes || "");
@@ -86,6 +88,7 @@ export default function BookingDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "UPDATE_LINKS",
+          staffMasterUrl: staffMasterInput,
           frameioUrl: frameioInput,
           sharepointUrl: sharepointInput,
         }),
@@ -99,12 +102,13 @@ export default function BookingDetailPage() {
           prev
             ? {
                 ...prev,
+                staffMasterUrl: data.staffMasterUrl,
                 frameioUrl: data.frameioUrl,
                 sharepointUrl: data.sharepointUrl,
               }
             : null
         );
-        setLinkFeedback("Deliverable links saved.");
+        setLinkFeedback("Production & deliverable links saved.");
       }
     } finally {
       setSavingLinks(false);
@@ -327,7 +331,7 @@ export default function BookingDetailPage() {
         )}
       </section>
 
-      {/* Post-Booking Deliverable Links (Frame.io & SharePoint) */}
+      {/* Production Documents & Post-Booking Deliverable Links */}
       <section
         aria-labelledby="deliverables-heading"
         style={{
@@ -343,15 +347,35 @@ export default function BookingDetailPage() {
       >
         <div>
           <h2 id="deliverables-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
-            Post-Booking Deliverable Links
+            Production Documents &amp; Deliverable Links
           </h2>
           <p style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
-            Attach Frame.io review/master links for video files and SharePoint folder links for stills after the shoot.
+            Manage the SharePoint Staff Master Excel sheet link, Frame.io video review links, and SharePoint stills folder links.
           </p>
         </div>
 
-        {(booking.frameioUrl || booking.sharepointUrl) && (
+        {(booking.staffMasterUrl || booking.frameioUrl || booking.sharepointUrl) && (
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+            {booking.staffMasterUrl && (
+              <a
+                href={booking.staffMasterUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "4px",
+                  backgroundColor: "var(--status-approved-bg)",
+                  border: "1px solid var(--status-approved-border)",
+                  color: "var(--status-approved-text)",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                Open Staff Master Excel (SharePoint)
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            )}
             {booking.frameioUrl && (
               <a
                 href={booking.frameioUrl}
@@ -395,6 +419,27 @@ export default function BookingDetailPage() {
         )}
 
         <form onSubmit={handleSaveLinks} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div>
+            <label htmlFor="detail-staff-master-url" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+              Staff Master Excel File (SharePoint Link)
+            </label>
+            <input
+              id="detail-staff-master-url"
+              type="url"
+              placeholder="https://dcthomson.sharepoint.com/..."
+              value={staffMasterInput}
+              onChange={(e) => setStaffMasterInput(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+              }}
+            />
+          </div>
+
           <div>
             <label htmlFor="detail-frameio-url" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
               Frame.io Link (Video Files)
@@ -458,7 +503,7 @@ export default function BookingDetailPage() {
                 cursor: "pointer",
               }}
             >
-              {savingLinks ? "Saving Links..." : "Save Asset Links"}
+              {savingLinks ? "Saving Links..." : "Save Links"}
             </button>
           </div>
         </form>
@@ -480,7 +525,7 @@ export default function BookingDetailPage() {
           }}
         >
           <h2 id="crew-controls-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
-            Production Crew & Status Controls
+            Production Crew &amp; Status Controls
           </h2>
 
           <div>

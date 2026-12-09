@@ -2,7 +2,12 @@ import { z } from "zod";
 
 export const CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
 export const BRANDS = ["Energy Voice", "E-FWD"] as const;
-export const BOOKING_TYPES = ["Record and Edit", "Record Only", "Edit Only"] as const;
+export const BOOKING_TYPES = [
+  "Record and Edit",
+  "Record Only",
+  "Edit Only",
+] as const;
+
 export const EFWD_FORMATS = [
   "Big Step FWD",
   "FWD Thinking",
@@ -11,16 +16,20 @@ export const EFWD_FORMATS = [
   "Show Floor Record",
   "Editorial",
 ] as const;
+
 export const LOCATION_MODES = ["Online Only", "Physical Location"] as const;
-export const ADDITIONAL_STAFF_OPTIONS = ["Photographer"] as const;
-export const BOOKING_STATUSES = ["Pending", "Approved", "Rejected", "Amended"] as const;
+export const BOOKING_STATUSES = [
+  "Pending",
+  "Approved",
+  "Rejected",
+  "Amended",
+] as const;
 
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type Brand = (typeof BRANDS)[number];
 export type BookingType = (typeof BOOKING_TYPES)[number];
 export type EfwdFormat = (typeof EFWD_FORMATS)[number];
 export type LocationMode = (typeof LOCATION_MODES)[number];
-export type AdditionalStaff = (typeof ADDITIONAL_STAFF_OPTIONS)[number];
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
 export interface AssignedStaffMember {
@@ -29,141 +38,121 @@ export interface AssignedStaffMember {
   email: string;
 }
 
-const timeToMinutes = (timeStr: string): number => {
-  const [hours, minutes] = timeStr.split(":").map(Number);
-  return hours * 60 + minutes;
-};
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => !val || /^https?:\/\/.+/i.test(val),
+    "Please enter a valid SharePoint URL starting with http:// or https://"
+  )
+  .optional()
+  .or(z.literal(""));
 
 export const bookingFormSchema = z
   .object({
     classification: z.enum(CLASSIFICATIONS, {
-      errorMap: () => ({ message: "Select project classification." }),
+      required_error: "Please select Editorial or Commercial.",
     }),
     requesterName: z
       .string()
-      .trim()
-      .min(2, "Requester name must be at least 2 characters."),
+      .min(2, "Requester name must be at least 2 characters.")
+      .max(100, "Requester name cannot exceed 100 characters."),
     requesterEmail: z
       .string()
-      .trim()
-      .email("Enter a valid organizational email address."),
+      .email("Please enter a valid company email address."),
     brand: z.enum(BRANDS, {
-      errorMap: () => ({ message: "Select an active brand." }),
+      required_error: "Please select Energy Voice or E-FWD.",
     }),
     efwdFormat: z.string().optional(),
     bookingType: z.enum(BOOKING_TYPES, {
-      errorMap: () => ({ message: "Select a booking type." }),
+      required_error: "Please select a booking type.",
     }),
     bookingDetails: z
       .string()
-      .trim()
-      .min(10, "Provide full details (at least 10 characters)."),
-    date: z
-      .string()
-      .min(1, "Start date is required.")
-      .refine((val) => {
-        const selected = new Date(val);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        return selected >= today;
-      }, "Start date cannot be in the past.")
-      .refine((val) => {
-        const selected = new Date(val);
-        const maxDate = new Date();
-        maxDate.setMonth(maxDate.getMonth() + 24);
-        return selected <= maxDate;
-      }, "Date cannot be more than 24 months in the future."),
-    endDate: z
-      .string()
-      .min(1, "End date is required."),
-    startTime: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Start time must be HH:MM."),
-    endTime: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "End time must be HH:MM."),
+      .min(10, "Please provide full booking details (at least 10 characters).")
+      .max(2000, "Booking details cannot exceed 2000 characters."),
+    date: z.string().min(1, "Please select a start date."),
+    endDate: z.string().min(1, "Please select an end date."),
+    startTime: z.string().min(1, "Please select a start time."),
+    endTime: z.string().min(1, "Please select an end time."),
     locationMode: z.enum(LOCATION_MODES, {
-      errorMap: () => ({ message: "Select location arrangement." }),
+      required_error: "Please select a location arrangement.",
     }),
     locationAddress: z.string().optional(),
     locationLatitude: z.number().optional(),
     locationLongitude: z.number().optional(),
     photographerRequired: z.boolean().default(false),
-    additionalStaff: z.array(z.enum(ADDITIONAL_STAFF_OPTIONS)).default([]),
-    notes: z.string().trim().optional(),
+    additionalStaff: z.array(z.string()).default([]),
+    staffMasterUrl: optionalUrlSchema,
+    notes: z.string().max(1500, "Notes cannot exceed 1500 characters.").optional(),
   })
-  .refine(
-    (data) => {
-      if (data.brand === "E-FWD") {
-        return !!data.efwdFormat && (EFWD_FORMATS as readonly string[]).includes(data.efwdFormat);
+  .superRefine((data, ctx) => {
+    if (data.brand === "E-FWD") {
+      if (
+        !data.efwdFormat ||
+        !(EFWD_FORMATS as readonly string[]).includes(data.efwdFormat)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please select an E-FWD format.",
+          path: ["efwdFormat"],
+        });
       }
-      return true;
-    },
-    {
-      message: "Select an E-FWD format.",
-      path: ["efwdFormat"],
     }
-  )
-  .refine(
-    (data) => {
-      if (!data.date || !data.endDate) return true;
-      return data.endDate >= data.date;
-    },
-    {
-      message: "End date must be on or after start date.",
-      path: ["endDate"],
+
+    if (data.endDate < data.date) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "End date cannot be earlier than start date.",
+        path: ["endDate"],
+      });
     }
-  )
-  .refine(
-    (data) => {
-      if (!data.startTime || !data.endTime) return true;
-      if (data.date === data.endDate) {
-        return timeToMinutes(data.endTime) > timeToMinutes(data.startTime);
+
+    if (data.startTime && data.endTime && data.startTime >= data.endTime) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "End time must be after start time.",
+        path: ["endTime"],
+      });
+    }
+
+    if (data.locationMode === "Physical Location") {
+      if (!data.locationAddress || data.locationAddress.trim().length < 3) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please enter or select a physical shoot address.",
+          path: ["locationAddress"],
+        });
       }
-      return true;
-    },
-    {
-      message: "End time must be later than start time on single-day bookings.",
-      path: ["endTime"],
     }
-  )
-  .refine(
-    (data) => {
-      if (data.locationMode === "Physical Location") {
-        return !!data.locationAddress && data.locationAddress.trim().length > 3;
-      }
-      return true;
-    },
-    {
-      message: "Physical location address is required.",
-      path: ["locationAddress"],
-    }
-  );
+  });
 
 export type BookingFormValues = z.infer<typeof bookingFormSchema>;
 
 export interface BookingSubmissionResult {
+  id: string;
   reference: string;
   status: BookingStatus;
   classification: Classification;
+  requesterName: string;
+  requesterEmail: string;
   brand: Brand;
   efwdFormat?: string;
-  bookingType: BookingType;
+  bookingType: string;
+  bookingDetails: string;
   date: string;
   endDate: string;
   timeRange: string;
-  bookingDetails: string;
-  requesterName: string;
-  requesterEmail: string;
-  createdByEmail?: string;
   locationMode: LocationMode;
   locationAddress?: string;
   photographerRequired: boolean;
-  additionalStaff: AdditionalStaff[];
+  additionalStaff: string[];
   assignedStaff: AssignedStaffMember[];
+  staffMasterUrl?: string;
   frameioUrl?: string;
   sharepointUrl?: string;
   notes?: string;
   adminNotes?: string;
-  createdAt: string;
+  createdByEmail?: string;
+  submittedAt: string;
 }

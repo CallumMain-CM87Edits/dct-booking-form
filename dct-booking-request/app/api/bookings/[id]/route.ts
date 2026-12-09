@@ -1,127 +1,195 @@
-import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
 import {
   findBookingByRef,
   updateBookingDecision,
-  updateAssignedStaff,
+  updateBookingDetailsByUser,
+  updateBookingAssignedStaff,
   updateBookingDeliverableLinks,
-  resubmitAmendedBooking,
-  listAssignableStaff,
 } from "@/lib/db";
+import { getSessionUserFromRequest } from "@/lib/auth";
+import { listStaffUsers } from "@/lib/users";
 
 export const runtime = "edge";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+function normalizeOptionalUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^https?:\/\/.+/i.test(trimmed)) {
+    throw new Error("URLs must start with http:// or https://");
   }
-
-  const { id } = await context.params;
-  const reference = decodeURIComponent(id);
-
-  const [booking, staffMembers] = await Promise.all([
-    findBookingByRef(reference),
-    listAssignableStaff(),
-  ]);
-
-  if (!booking) {
-    return NextResponse.json({ error: "Booking reference not found." }, { status: 404 });
-  }
-
-  return NextResponse.json({ booking, staffMembers, currentUser: user }, { status: 200 });
+  return trimmed;
 }
 
-export async function PATCH(
-  request: Request,
+export async function GET(
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-  const { id } = await context.params;
-  const reference = decodeURIComponent(id);
-  const body = await request.json();
+    const { id } = await context.params;
+    const reference = decodeURIComponent(id);
+    const [booking, staffMembers] = await Promise.all([
+      findBookingByRef(reference),
+      listStaffUsers(),
+    ]);
 
-  const existing = await findBookingByRef(reference);
-  if (!existing) {
-    return NextResponse.json({ error: "Booking reference not found." }, { status: 404 });
-  }
-
-  // Any authenticated user can attach or update post-booking Frame.io and SharePoint links
-  if (body.action === "UPDATE_LINKS") {
-    const frameioUrl = typeof body.frameioUrl === "string" ? body.frameioUrl.trim() : "";
-    const sharepointUrl = typeof body.sharepointUrl === "string" ? body.sharepointUrl.trim() : "";
-
-    const isValidHttpUrl = (val: string) =>
-      val === "" || /^https?:\/\//i.test(val);
-
-    if (!isValidHttpUrl(frameioUrl) || !isValidHttpUrl(sharepointUrl)) {
+    if (!booking) {
       return NextResponse.json(
-        { error: "Links must start with http:// or https://" },
-        { status: 400 }
+        { error: "Booking reference not found." },
+        { status: 404 }
       );
     }
 
-    await updateBookingDeliverableLinks(existing.reference, frameioUrl, sharepointUrl);
-    return NextResponse.json({
-      success: true,
-      frameioUrl: frameioUrl || undefined,
-      sharepointUrl: sharepointUrl || undefined,
-    });
+    return NextResponse.json(
+      { booking, staffMembers, currentUser: user },
+      { status: 200 }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Database error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
+}
 
-  // Tier 1 (ADMIN) and Tier 2 (AV_STAFF): Approve, Reject, Amend, or Assign Staff
-  if (user.role === "ADMIN" || user.role === "AV_STAFF") {
-    if (body.action === "ASSIGN_STAFF") {
-      const staffList = Array.isArray(body.assignedStaff) ? body.assignedStaff : [];
-      await updateAssignedStaff(existing.reference, staffList);
-      return NextResponse.json({ success: true, assignedStaff: staffList });
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { id } = await context.params;
+    const reference = decodeURIComponent(id);
+    const body = await request.json();
+
+    const existing = await findBookingByRef(reference);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Booking reference not found." },
+        { status: 404 }
+      );
+    }
+
+    // Update SharePoint Staff Master, Frame.io, and SharePoint asset links
+    if (body.action === "UPDATE_LINKS") {
+      try {
+        const staffMasterUrl = normalizeOptionalUrl(body.staffMasterUrl);
+        const frameioUrl = normalizeOptionalUrl(body.frameioUrl);
+        const sharepointUrl = normalizeOptionalUrl(body.sharepointUrl);
+        await updateBookingDeliverableLinks(reference, {
+          staffMasterUrl,
+          frameioUrl,
+          sharepointUrl,
+        });
+        return NextResponse.json(
+          { reference, staffMasterUrl, frameioUrl, sharepointUrl },
+          { status: 200 }
+        );
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "Invalid URL format.";
+        return NextResponse.json({ error: msg }, { status: 400 });
+      }
+    }
+
+    // Staff assignment action (ADMIN or AV_STAFF only)
+    if (body.action === "ASSIGN_STAFF") {
+      if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
+        return NextResponse.json(
+          { error: "Only Admins and AV Staff can assign production crew." },
+          { status: 403 }
+        );
+      }
+
+      const assignedStaff = Array.isArray(body.assignedStaff)
+        ? body.assignedStaff
+        : [];
+      await updateBookingAssignedStaff(reference, assignedStaff);
+      return NextResponse.json({ reference, assignedStaff }, { status: 200 });
+    }
+
+    // Tier 3 (BOOKING) self-amendment flow
     if (body.action === "RESUBMIT_AMENDMENT") {
-      await resubmitAmendedBooking(existing.reference, {
+      const ownerEmail = (
+        existing.createdByEmail || existing.requesterEmail
+      ).toLowerCase();
+      if (ownerEmail !== user.email.toLowerCase()) {
+        return NextResponse.json(
+          { error: "You can only amend bookings that you created." },
+          { status: 403 }
+        );
+      }
+      if (existing.status !== "Amended") {
+        return NextResponse.json(
+          {
+            error:
+              "This booking is not currently marked as requiring amendments.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const nextDate = body.date || existing.date;
+      const nextEndDate = body.endDate || existing.endDate || nextDate;
+
+      await updateBookingDetailsByUser(reference, {
         bookingDetails: body.bookingDetails ?? existing.bookingDetails,
-        date: body.date ?? existing.date,
-        endDate: body.endDate ?? existing.endDate ?? existing.date,
+        date: nextDate,
+        endDate: nextEndDate,
         timeRange: body.timeRange ?? existing.timeRange,
+        locationMode: body.locationMode ?? existing.locationMode,
+        locationAddress: body.locationAddress ?? existing.locationAddress,
+        photographerRequired:
+          typeof body.photographerRequired === "boolean"
+            ? body.photographerRequired
+            : existing.photographerRequired,
         notes: body.notes ?? existing.notes,
       });
-      return NextResponse.json({ success: true, status: "Pending" });
+
+      return NextResponse.json(
+        { reference, status: "Pending" },
+        { status: 200 }
+      );
     }
 
-    await updateBookingDecision(existing.reference, body.status, body.adminNotes ?? existing.adminNotes);
-    return NextResponse.json({ success: true, status: body.status });
-  }
-
-  // Tier 3 (BOOKING): Can amend their own booking when status === 'Amended'
-  if (user.role === "BOOKING") {
-    const ownerEmail = (existing.createdByEmail || existing.requesterEmail).toLowerCase();
-    const isOwner = ownerEmail === user.email.toLowerCase();
-    const isMarkedAmended = existing.status === "Amended";
-
-    if (!isOwner || !isMarkedAmended) {
+    // Tier 1 (ADMIN) and Tier 2 (AV_STAFF) workflow status decision
+    if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
       return NextResponse.json(
-        { error: "You can only amend bookings you created that are marked as Amended." },
+        {
+          error:
+            "Insufficient permissions. Only Admin or AV Staff can approve, reject, or request amendments.",
+        },
         { status: 403 }
       );
     }
 
-    await resubmitAmendedBooking(existing.reference, {
-      bookingDetails: body.bookingDetails ?? existing.bookingDetails,
-      date: body.date ?? existing.date,
-      endDate: body.endDate ?? existing.endDate ?? existing.date,
-      timeRange: body.timeRange ?? existing.timeRange,
-      notes: body.notes ?? existing.notes,
-    });
+    const status = body.status as BookingStatus;
+    const adminNotes =
+      typeof body.adminNotes === "string" ? body.adminNotes.trim() : undefined;
 
-    return NextResponse.json({ success: true, status: "Pending" });
+    if (!status || !BOOKING_STATUSES.includes(status)) {
+      return NextResponse.json(
+        { error: "Invalid booking status." },
+        { status: 400 }
+      );
+    }
+
+    await updateBookingDecision(reference, status, adminNotes);
+
+    return NextResponse.json(
+      { reference, status, adminNotes },
+      { status: 200 }
+    );
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Failed to update booking record.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }

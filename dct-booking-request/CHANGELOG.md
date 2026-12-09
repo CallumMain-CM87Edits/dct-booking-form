@@ -4,6 +4,16 @@ All notable changes to the Energy Video Production System are documented in this
 
 ---
 
+## [v6.1.0] - 2026-12-09
+### Added
+- **Staff Master Excel SharePoint Link (`staff_master_url`):**
+  - Added an optional, dedicated **Staff Master Excel Sheet (SharePoint Link)** section on the Booking Request Form (`/new`) accepting a SharePoint URL (`https://...`).
+  - Added backend manual editing and one-click launch controls on `/bookings/[reference]` alongside the Frame.io and SharePoint deliverable links.
+  - Added a `Staff Master` badge indicator on `/admin` Booking Queue cards when a link is attached.
+- **SVG Logo Support:** Updated `components/nav-bar.tsx` and `app/globals.css` to use `/brand-logo.svg` with clean `filter: invert(1)` rendering in dark mode.
+
+---
+
 ## [v6.0.0] - 2026-12-09
 ### Added
 - **Light & Dark Mode Toggle:** Added a one-click theme toggle in the top navigation bar with OS preference detection (`prefers-color-scheme`), `localStorage` persistence, and a zero-flash pre-render script in `app/layout.tsx`.
@@ -29,7 +39,7 @@ All notable changes to the Energy Video Production System are documented in this
 
 ## [v4.0.0] - 2026-12-09
 ### Added
-- **Production Operations Dashboard (`/`):** Added weekly schedule panels (This Week's Events & Next Week's Events), reporting summary counters (Waiting for Approval, Awaiting Amends, Approved Shoots, Total Bookings), live booking search, and GD Portal travel booking link.
+- **Production Operations Dashboard (`/`):** Added weekly schedule panels, reporting summary counters, live booking search, and GD Portal travel booking link.
 - **Dedicated Booking Request Route (`/new`):** Moved the booking submission form to `/new`.
 - **Unique Booking Reference URLs (`/bookings/[reference]`):** Added dynamic Edge-rendered detail pages with one-click direct URL copy.
 - **Post-Booking Deliverable Links:** Added `frameio_url` and `sharepoint_url` columns in D1 with save/launch controls on booking detail pages.

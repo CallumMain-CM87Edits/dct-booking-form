@@ -52,6 +52,7 @@ export function BookingForm() {
       locationMode: "Online Only",
       photographerRequired: false,
       additionalStaff: [],
+      staffMasterUrl: "",
       notes: "",
     },
   });
@@ -98,6 +99,7 @@ export function BookingForm() {
     const payload = {
       ...values,
       efwdFormat: values.brand === "E-FWD" ? values.efwdFormat : undefined,
+      staffMasterUrl: values.staffMasterUrl?.trim() || undefined,
     };
 
     try {
@@ -513,6 +515,34 @@ export function BookingForm() {
               <div className={styles.checkboxHelp}>Request dedicated stills photographer alongside video production</div>
             </div>
           </label>
+        </div>
+      </section>
+
+      {/* Staff Master Excel File (Optional SharePoint Link) */}
+      <section className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>Staff Master Excel File</h2>
+          <div className={styles.cardDescription}>
+            Optional SharePoint link to the staff master spreadsheet or call sheet for this production
+          </div>
+        </div>
+        <div className={styles.cardContent}>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-staffMasterUrl" className={styles.label}>
+              Staff Master SharePoint Link (Optional)
+            </label>
+            <input
+              id="field-staffMasterUrl"
+              type="url"
+              placeholder="https://dcthomson.sharepoint.com/..."
+              aria-invalid={!!errors.staffMasterUrl}
+              {...register("staffMasterUrl")}
+              className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
+            />
+            {errors.staffMasterUrl && (
+              <span role="alert" className={styles.errorMessage}>{errors.staffMasterUrl.message}</span>
+            )}
+          </div>
         </div>
       </section>
 
