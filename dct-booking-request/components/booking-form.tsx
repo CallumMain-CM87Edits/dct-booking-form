@@ -53,7 +53,6 @@ export function BookingForm() {
     },
   });
 
-  // Pre-fill requester name and email from logged-in session
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
@@ -118,7 +117,7 @@ export function BookingForm() {
   return (
     <form className={styles.formWrapper} onSubmit={handleSubmit(onSubmit)}>
       <div className={styles.header}>
-        <h1 className={styles.title}>DCT Media Booking Request</h1>
+        <h1 className={styles.title}>Energy Video Booking Form</h1>
         <p className={styles.subtitle}>
           Schedule filming, podcast recording, and studio sessions for Energy Voice and E-FWD.
         </p>
