@@ -12,7 +12,6 @@ import {
   BRANDS,
   BOOKING_TYPES,
   LOCATION_MODES,
-  ADDITIONAL_STAFF_OPTIONS,
 } from "@/types/booking";
 import { LocationSearch } from "./location-search";
 import { BookingSuccess } from "./booking-success";
@@ -392,21 +391,6 @@ export function BookingForm() {
               <div className={styles.checkboxHelp}>Request dedicated stills photographer alongside video production</div>
             </div>
           </label>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.label}>Additional Staff Required</label>
-            {ADDITIONAL_STAFF_OPTIONS.map((staff) => (
-              <label key={staff} className={styles.checkboxContainer} style={{ marginTop: "4px" }}>
-                <input
-                  type="checkbox"
-                  value={staff}
-                  className={styles.checkbox}
-                  {...register("additionalStaff")}
-                />
-                <span className={styles.checkboxLabel}>{staff}</span>
-              </label>
-            ))}
-          </div>
         </div>
       </section>
 
