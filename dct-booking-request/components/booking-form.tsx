@@ -138,7 +138,7 @@ export function BookingForm() {
   }
 
   return (
-    <form className={styles.formWrapper} onSubmit={handleSubmit(onSubmit)}>
+    <form className={styles.formWrapper} onSubmit={handleSubmit(onSubmit)} noValidate>
       <div className={styles.header}>
         <h1 className={styles.title}>Energy Video Booking Form</h1>
         <p className={styles.subtitle}>
@@ -146,20 +146,27 @@ export function BookingForm() {
         </p>
       </div>
 
-      {apiError && <div className={styles.errorBanner}>{apiError}</div>}
+      {apiError && (
+        <div role="alert" className={styles.errorBanner}>
+          {apiError}
+        </div>
+      )}
 
       {/* Classification */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Project Classification</div>
+          <h2 className={styles.cardTitle}>Project Classification</h2>
           <div className={styles.cardDescription}>Specify commercial sponsorship or editorial work</div>
         </div>
         <div className={styles.cardContent}>
           <div className={styles.fieldGroup}>
-            <label className={styles.label}>
-              Scope <span className={styles.required}>*</span>
+            <label htmlFor="field-classification" className={styles.label}>
+              Scope <span className={styles.required} aria-hidden="true">*</span>
             </label>
             <select
+              id="field-classification"
+              aria-required="true"
+              aria-invalid={!!errors.classification}
               {...register("classification")}
               className={`${styles.select} ${errors.classification ? styles.inputError : ""}`}
             >
@@ -168,7 +175,7 @@ export function BookingForm() {
               ))}
             </select>
             {errors.classification && (
-              <span className={styles.errorMessage}>{errors.classification.message}</span>
+              <span role="alert" className={styles.errorMessage}>{errors.classification.message}</span>
             )}
           </div>
         </div>
@@ -177,38 +184,44 @@ export function BookingForm() {
       {/* Requester Information */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Requester Information</div>
+          <h2 className={styles.cardTitle}>Requester Information</h2>
           <div className={styles.cardDescription}>Contact identity for schedule confirmations</div>
         </div>
         <div className={styles.cardContent}>
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Requester Name <span className={styles.required}>*</span>
+              <label htmlFor="field-requesterName" className={styles.label}>
+                Requester Name <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
+                id="field-requesterName"
                 type="text"
                 placeholder="Full Name"
+                aria-required="true"
+                aria-invalid={!!errors.requesterName}
                 {...register("requesterName")}
                 className={`${styles.input} ${errors.requesterName ? styles.inputError : ""}`}
               />
               {errors.requesterName && (
-                <span className={styles.errorMessage}>{errors.requesterName.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.requesterName.message}</span>
               )}
             </div>
 
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Requester Email <span className={styles.required}>*</span>
+              <label htmlFor="field-requesterEmail" className={styles.label}>
+                Requester Email <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
+                id="field-requesterEmail"
                 type="email"
                 placeholder="name@dcthomson.co.uk"
+                aria-required="true"
+                aria-invalid={!!errors.requesterEmail}
                 {...register("requesterEmail")}
                 className={`${styles.input} ${errors.requesterEmail ? styles.inputError : ""}`}
               />
               {errors.requesterEmail && (
-                <span className={styles.errorMessage}>{errors.requesterEmail.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.requesterEmail.message}</span>
               )}
             </div>
           </div>
@@ -218,16 +231,19 @@ export function BookingForm() {
       {/* Booking Information */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Booking Information</div>
+          <h2 className={styles.cardTitle}>Booking Information</h2>
           <div className={styles.cardDescription}>Publication brand and production scope</div>
         </div>
         <div className={styles.cardContent}>
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Brand <span className={styles.required}>*</span>
+              <label htmlFor="field-brand" className={styles.label}>
+                Brand <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <select
+                id="field-brand"
+                aria-required="true"
+                aria-invalid={!!errors.brand}
                 {...register("brand")}
                 onChange={(e) => {
                   const nextBrand = e.target.value as BookingFormValues["brand"];
@@ -242,14 +258,17 @@ export function BookingForm() {
                   <option key={brand} value={brand}>{brand}</option>
                 ))}
               </select>
-              {errors.brand && <span className={styles.errorMessage}>{errors.brand.message}</span>}
+              {errors.brand && <span role="alert" className={styles.errorMessage}>{errors.brand.message}</span>}
             </div>
 
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Booking Type <span className={styles.required}>*</span>
+              <label htmlFor="field-bookingType" className={styles.label}>
+                Booking Type <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <select
+                id="field-bookingType"
+                aria-required="true"
+                aria-invalid={!!errors.bookingType}
                 {...register("bookingType")}
                 className={`${styles.select} ${errors.bookingType ? styles.inputError : ""}`}
               >
@@ -258,17 +277,20 @@ export function BookingForm() {
                 ))}
               </select>
               {errors.bookingType && (
-                <span className={styles.errorMessage}>{errors.bookingType.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.bookingType.message}</span>
               )}
             </div>
           </div>
 
           {selectedBrand === "E-FWD" && (
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                E-FWD Series / Format <span className={styles.required}>*</span>
+              <label htmlFor="field-efwdFormat" className={styles.label}>
+                E-FWD Series / Format <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <select
+                id="field-efwdFormat"
+                aria-required="true"
+                aria-invalid={!!errors.efwdFormat}
                 {...register("efwdFormat")}
                 className={`${styles.select} ${errors.efwdFormat ? styles.inputError : ""}`}
               >
@@ -280,23 +302,26 @@ export function BookingForm() {
                 ))}
               </select>
               {errors.efwdFormat && (
-                <span className={styles.errorMessage}>{errors.efwdFormat.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.efwdFormat.message}</span>
               )}
             </div>
           )}
 
           <div className={styles.fieldGroup}>
-            <label className={styles.label}>
-              Booking Details <span className={styles.required}>*</span>
+            <label htmlFor="field-bookingDetails" className={styles.label}>
+              Booking Details <span className={styles.required} aria-hidden="true">*</span>
             </label>
             <textarea
+              id="field-bookingDetails"
               rows={4}
+              aria-required="true"
+              aria-invalid={!!errors.bookingDetails}
               placeholder="Provide full details of the booking, event, interview, podcast or filming request."
               {...register("bookingDetails")}
               className={`${styles.textarea} ${errors.bookingDetails ? styles.inputError : ""}`}
             />
             {errors.bookingDetails && (
-              <span className={styles.errorMessage}>{errors.bookingDetails.message}</span>
+              <span role="alert" className={styles.errorMessage}>{errors.bookingDetails.message}</span>
             )}
           </div>
         </div>
@@ -305,7 +330,7 @@ export function BookingForm() {
       {/* Schedule (Multi-Day Support) */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Schedule</div>
+          <h2 className={styles.cardTitle}>Schedule</h2>
           <div className={styles.cardDescription}>
             Select start and end dates (set identical dates for single-day shoots) and daily call times
           </div>
@@ -314,8 +339,8 @@ export function BookingForm() {
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <label className={styles.label}>
-                  Start Date <span className={styles.required}>*</span>
+                <label htmlFor="field-startDate" className={styles.label}>
+                  Start Date <span className={styles.required} aria-hidden="true">*</span>
                 </label>
                 <div style={{ display: "flex", gap: "4px" }}>
                   <button
@@ -342,58 +367,70 @@ export function BookingForm() {
                 </div>
               </div>
               <input
+                id="field-startDate"
                 type="date"
+                aria-required="true"
+                aria-invalid={!!errors.date}
                 {...register("date")}
                 onChange={handleStartDateChange}
                 className={`${styles.input} ${errors.date ? styles.inputError : ""}`}
               />
-              {errors.date && <span className={styles.errorMessage}>{errors.date.message}</span>}
+              {errors.date && <span role="alert" className={styles.errorMessage}>{errors.date.message}</span>}
             </div>
 
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                End Date <span className={styles.required}>*</span>
+              <label htmlFor="field-endDate" className={styles.label}>
+                End Date <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
+                id="field-endDate"
                 type="date"
                 min={startDateValue}
+                aria-required="true"
+                aria-invalid={!!errors.endDate}
                 {...register("endDate")}
                 className={`${styles.input} ${errors.endDate ? styles.inputError : ""}`}
               />
-              {errors.endDate && <span className={styles.errorMessage}>{errors.endDate.message}</span>}
+              {errors.endDate && <span role="alert" className={styles.errorMessage}>{errors.endDate.message}</span>}
             </div>
           </div>
 
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Start Time <span className={styles.required}>*</span>
+              <label htmlFor="field-startTime" className={styles.label}>
+                Start Time <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
+                id="field-startTime"
                 type="time"
                 list="time-options"
                 step="900"
+                aria-required="true"
+                aria-invalid={!!errors.startTime}
                 {...register("startTime")}
                 className={`${styles.input} ${errors.startTime ? styles.inputError : ""}`}
               />
               {errors.startTime && (
-                <span className={styles.errorMessage}>{errors.startTime.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.startTime.message}</span>
               )}
             </div>
 
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                End Time <span className={styles.required}>*</span>
+              <label htmlFor="field-endTime" className={styles.label}>
+                End Time <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
+                id="field-endTime"
                 type="time"
                 list="time-options"
                 step="900"
+                aria-required="true"
+                aria-invalid={!!errors.endTime}
                 {...register("endTime")}
                 className={`${styles.input} ${errors.endTime ? styles.inputError : ""}`}
               />
               {errors.endTime && (
-                <span className={styles.errorMessage}>{errors.endTime.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.endTime.message}</span>
               )}
             </div>
           </div>
@@ -409,15 +446,17 @@ export function BookingForm() {
       {/* Location */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Location</div>
+          <h2 className={styles.cardTitle}>Location</h2>
           <div className={styles.cardDescription}>Remote session or physical shoot venue</div>
         </div>
         <div className={styles.cardContent}>
           <div className={styles.fieldGroup}>
-            <label className={styles.label}>
-              Arrangement <span className={styles.required}>*</span>
+            <label htmlFor="field-locationMode" className={styles.label}>
+              Arrangement <span className={styles.required} aria-hidden="true">*</span>
             </label>
             <select
+              id="field-locationMode"
+              aria-required="true"
               {...register("locationMode")}
               className={styles.select}
             >
@@ -429,8 +468,8 @@ export function BookingForm() {
 
           {selectedLocationMode === "Physical Location" && (
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>
-                Shoot Address / Venue Search <span className={styles.required}>*</span>
+              <label htmlFor="field-locationAddress" className={styles.label}>
+                Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <Controller
                 name="locationAddress"
@@ -448,7 +487,7 @@ export function BookingForm() {
                 )}
               />
               {errors.locationAddress && (
-                <span className={styles.errorMessage}>{errors.locationAddress.message}</span>
+                <span role="alert" className={styles.errorMessage}>{errors.locationAddress.message}</span>
               )}
             </div>
           )}
@@ -458,12 +497,13 @@ export function BookingForm() {
       {/* Resources */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Resources</div>
+          <h2 className={styles.cardTitle}>Resources</h2>
           <div className={styles.cardDescription}>Photography crew allocation</div>
         </div>
         <div className={styles.cardContent}>
-          <label className={styles.checkboxContainer}>
+          <label htmlFor="field-photographerRequired" className={styles.checkboxContainer}>
             <input
+              id="field-photographerRequired"
               type="checkbox"
               className={styles.checkbox}
               {...register("photographerRequired")}
@@ -479,13 +519,14 @@ export function BookingForm() {
       {/* Notes */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Notes</div>
+          <h2 className={styles.cardTitle}>Notes</h2>
           <div className={styles.cardDescription}>Logistical details or external guest links</div>
         </div>
         <div className={styles.cardContent}>
           <div className={styles.fieldGroup}>
-            <label className={styles.label}>Additional Notes (Optional)</label>
+            <label htmlFor="field-notes" className={styles.label}>Additional Notes (Optional)</label>
             <textarea
+              id="field-notes"
               rows={3}
               placeholder="Add speaker names, call-in URLs, security access requirements, or equipment constraints..."
               {...register("notes")}

@@ -14,7 +14,7 @@ function toISODate(d: Date): string {
 
 function getWeekBounds(offsetWeeks: number): { startISO: string; endISO: string; label: string } {
   const now = new Date();
-  const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+  const dayOfWeek = (now.getDay() + 6) % 7;
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek + offsetWeeks * 7);
   const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
 
@@ -26,6 +26,19 @@ function getWeekBounds(offsetWeeks: number): { startISO: string; endISO: string;
     endISO: toISODate(sunday),
     label: `${fmt(monday)} – ${fmt(sunday)}`,
   };
+}
+
+function formatStatusLabel(status: BookingSubmissionResult["status"]): string {
+  switch (status) {
+    case "Approved":
+      return "✓ Approved";
+    case "Amended":
+      return "✎ Amended";
+    case "Rejected":
+      return "✕ Rejected";
+    default:
+      return "◷ Pending";
+  }
 }
 
 export default function HomeDashboardPage() {
@@ -55,12 +68,10 @@ export default function HomeDashboardPage() {
   const thisWeekEvents = bookings.filter((b) => overlapsRange(b, thisWeek.startISO, thisWeek.endISO));
   const nextWeekEvents = bookings.filter((b) => overlapsRange(b, nextWeek.startISO, nextWeek.endISO));
 
-  // Reporting counts
   const pendingCount = bookings.filter((b) => b.status === "Pending").length;
   const amendedCount = bookings.filter((b) => b.status === "Amended").length;
   const approvedCount = bookings.filter((b) => b.status === "Approved").length;
 
-  // Live search across reference, requester, details, brand, location, and assigned crew
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const searchResults = trimmedSearch
     ? bookings.filter((b) => {
@@ -116,7 +127,7 @@ export default function HomeDashboardPage() {
             </span>
           </div>
           <span className={`${styles.statusPill} ${getStatusClass(b.status)}`}>
-            {b.status}
+            {formatStatusLabel(b.status)}
           </span>
         </div>
         <div className={styles.eventMeta}>
@@ -129,7 +140,6 @@ export default function HomeDashboardPage() {
 
   return (
     <div className={styles.wrapper}>
-      {/* Top Header & Quick Actions */}
       <div className={styles.topBar}>
         <div>
           <h1 className={styles.title}>Production Operations Dashboard</h1>
@@ -148,32 +158,33 @@ export default function HomeDashboardPage() {
             rel="noopener noreferrer"
             className={styles.secondaryBtn}
           >
-            Book Travel (GD Portal) &nearr;
+            Book Travel
+            <span className="sr-only"> (opens in new tab)</span>
           </a>
         </div>
       </div>
 
       {/* Reporting Summary Section */}
-      <section className={styles.statsGrid}>
+      <section aria-label="Booking Queue Summary" className={styles.statsGrid}>
         <Link href="/admin" className={styles.statCard}>
-          <span className={styles.statLabel}>Waiting for Approval</span>
-          <span className={styles.statNumber} style={{ color: "#b77900" }}>
+          <span className={styles.statLabel}>◷ Waiting for Approval</span>
+          <span className={styles.statNumber} style={{ color: "var(--status-pending-text)" }}>
             {loading ? "—" : pendingCount}
           </span>
           <span className={styles.statSub}>Pending production review</span>
         </Link>
 
         <Link href="/admin" className={styles.statCard}>
-          <span className={styles.statLabel}>Awaiting Amends</span>
-          <span className={styles.statNumber} style={{ color: "#0078d4" }}>
+          <span className={styles.statLabel}>✎ Awaiting Amends</span>
+          <span className={styles.statNumber} style={{ color: "var(--status-amended-text)" }}>
             {loading ? "—" : amendedCount}
           </span>
           <span className={styles.statSub}>Returned to requester for updates</span>
         </Link>
 
         <Link href="/calendar" className={styles.statCard}>
-          <span className={styles.statLabel}>Approved Shoots</span>
-          <span className={styles.statNumber} style={{ color: "var(--color-success)" }}>
+          <span className={styles.statLabel}>✓ Approved Shoots</span>
+          <span className={styles.statNumber} style={{ color: "var(--status-approved-text)" }}>
             {loading ? "—" : approvedCount}
           </span>
           <span className={styles.statSub}>Confirmed on production calendar</span>
@@ -189,16 +200,22 @@ export default function HomeDashboardPage() {
       </section>
 
       {/* Search Section */}
-      <section className={styles.searchCard}>
+      <section aria-labelledby="dashboard-search-heading" className={styles.searchCard}>
         <div className={styles.sectionHeader}>
-          <span className={styles.sectionTitle}>Search Bookings</span>
+          <h2 id="dashboard-search-heading" className={styles.sectionTitle}>
+            Search Bookings
+          </h2>
           <span className={styles.sectionRange}>
             Jump directly to any booking by reference, requester, keyword, or crew
           </span>
         </div>
 
         <div className={styles.searchRow}>
+          <label htmlFor="dashboard-booking-search" className="sr-only">
+            Search bookings by reference, requester, keyword, or crew
+          </label>
           <input
+            id="dashboard-booking-search"
             type="search"
             className={styles.searchInput}
             placeholder="Search e.g. EV-2026-..., requester name, podcast, Aberdeen..."
@@ -217,7 +234,7 @@ export default function HomeDashboardPage() {
         </div>
 
         {trimmedSearch && (
-          <div className={styles.eventList}>
+          <div className={styles.eventList} aria-live="polite">
             {searchResults.length === 0 ? (
               <div className={styles.emptyNote}>
                 No bookings matched &ldquo;{searchQuery}&rdquo;.
@@ -230,7 +247,7 @@ export default function HomeDashboardPage() {
       </section>
 
       {/* This Week & Next Week Events */}
-      <section className={styles.weeksGrid}>
+      <section aria-label="Weekly Shoot Schedule" className={styles.weeksGrid}>
         <div className={styles.sectionCard}>
           <div className={styles.sectionHeader}>
             <h2 className={styles.sectionTitle}>This Week&apos;s Events</h2>

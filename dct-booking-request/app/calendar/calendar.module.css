@@ -13,7 +13,7 @@
 }
 
 .title {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--color-text-main);
 }
@@ -27,22 +27,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.monthLabel {
-  font-size: 16px;
-  font-weight: 700;
-  min-width: 150px;
-  text-align: center;
-  color: var(--color-text-main);
 }
 
 .navBtn {
   padding: 6px 12px;
+  background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-card);
   color: var(--color-text-main);
   font-size: 13px;
   font-weight: 600;
@@ -54,22 +45,25 @@
   color: var(--color-primary);
 }
 
+.monthLabel {
+  min-width: 140px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-main);
+}
+
 .legendRow {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  background-color: var(--color-bg-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 10px 14px;
   font-size: 12px;
 }
 
 .legendGroup {
   display: flex;
-  align-items: center;
   gap: 14px;
   flex-wrap: wrap;
 }
@@ -78,54 +72,43 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--color-text-subtle);
-  font-weight: 600;
-}
-
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  display: inline-block;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 3px;
 }
 
 .calendarGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-top: 1px solid var(--color-border);
-  border-left: 1px solid var(--color-border);
-  background-color: var(--color-bg-card);
+  background-color: var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   overflow: hidden;
-  box-shadow: var(--shadow-card);
+  gap: 1px;
 }
 
 .dayHeader {
+  background-color: var(--color-bg-subtle);
   padding: 8px 6px;
   text-align: center;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--color-text-subtle);
-  background-color: rgba(21, 139, 145, 0.05);
-  border-right: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .dayCell {
-  min-height: 112px;
+  background-color: var(--color-bg-card);
+  min-height: 108px;
   padding: 6px;
-  border-right: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background-color: var(--color-bg-card);
 }
 
 .dayCellOutside {
   background-color: var(--color-bg-canvas);
-  opacity: 0.55;
+  opacity: 0.7;
 }
 
 .dayCellToday {
@@ -134,52 +117,57 @@
 
 .dayNumber {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-text-subtle);
   margin-bottom: 2px;
 }
 
 .dayNumberToday {
   color: var(--color-primary);
+  font-weight: 700;
 }
 
 .eventPill {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  text-align: left;
+  width: 100%;
   padding: 4px 6px;
   border-radius: 3px;
+  border: 1px solid transparent;
+  border-left-width: 4px;
   font-size: 11px;
   line-height: 1.25;
-  text-align: left;
-  border: none;
   cursor: pointer;
-  width: 100%;
-  overflow: hidden;
 }
 
 .eventPillApproved {
-  background-color: var(--color-success-bg);
-  color: var(--color-success);
-  border-left: 3px solid var(--color-success);
+  background-color: var(--status-approved-bg);
+  border-color: var(--status-approved-border);
+  color: var(--status-approved-text);
 }
 
 .eventPillPending {
-  background-color: #fff4ce;
-  color: #7a5c00;
-  border-left: 3px solid #d49b00;
+  background-color: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+  border-style: dashed;
+  border-left-style: solid;
+  color: var(--status-pending-text);
 }
 
 .eventPillAmended {
-  background-color: #e5effa;
-  color: #005a9e;
-  border-left: 3px solid #0078d4;
+  background-color: var(--status-amended-bg);
+  border-color: var(--status-amended-border);
+  border-style: dotted;
+  border-left-style: solid;
+  color: var(--status-amended-text);
 }
 
 .eventPillRejected {
-  background-color: var(--color-error-bg);
-  color: var(--color-error);
-  border-left: 3px solid var(--color-error);
+  background-color: var(--status-rejected-bg);
+  border-color: var(--status-rejected-border);
+  color: var(--status-rejected-text);
+  text-decoration: line-through;
 }
 
 .eventTitle {
@@ -197,12 +185,13 @@
   text-overflow: ellipsis;
 }
 
+/* Detail Drawer Card */
 .detailCard {
   background-color: var(--color-bg-card);
-  border: 1px solid var(--color-primary);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
   padding: 18px;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -221,26 +210,25 @@
 .detailGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .metaLabel {
   font-size: 11px;
-  text-transform: uppercase;
   font-weight: 600;
+  text-transform: uppercase;
   color: var(--color-text-subtle);
 }
 
 .metaValue {
   font-size: 13px;
-  font-weight: 600;
   color: var(--color-text-main);
 }
 
 .staffList {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
   margin-top: 6px;
 }
 
@@ -248,12 +236,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background-color: var(--color-bg-canvas);
-  color: var(--color-text-main);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -262,14 +249,4 @@
   background-color: var(--color-primary-light);
   border-color: var(--color-primary);
   color: var(--color-primary);
-}
-
-@media (max-width: 720px) {
-  .dayCell {
-    min-height: 76px;
-    padding: 4px;
-  }
-  .eventSub {
-    display: none;
-  }
 }

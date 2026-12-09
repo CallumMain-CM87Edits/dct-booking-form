@@ -7,13 +7,13 @@
 .topBar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 
 .title {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--color-text-main);
 }
@@ -30,11 +30,11 @@
 }
 
 .filterTab {
-  padding: 6px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background-color: var(--color-bg-card);
-  color: var(--color-text-subtle);
+  color: var(--color-text-main);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -42,16 +42,20 @@
 
 .filterTabActive {
   background-color: var(--color-primary);
-  color: #ffffff;
   border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+:global([data-theme="dark"]) .filterTabActive {
+  color: #0f141a;
 }
 
 .card {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  padding: 20px;
   box-shadow: var(--shadow-card);
-  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -70,50 +74,57 @@
 .refGroup {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .reference {
   font-family: monospace;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--color-primary);
 }
 
 .tag {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 2px 8px;
   border-radius: 3px;
-  background-color: var(--color-primary-light);
-  color: var(--color-primary);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-main);
+  border: 1px solid var(--color-border);
 }
 
 .badgePending {
-  background-color: #fff4ce;
-  color: #7a5c00;
+  background-color: var(--status-pending-bg);
+  color: var(--status-pending-text);
+  border-color: var(--status-pending-border);
+  border-style: dashed;
 }
 
 .badgeApproved {
-  background-color: var(--color-success-bg);
-  color: var(--color-success);
+  background-color: var(--status-approved-bg);
+  color: var(--status-approved-text);
+  border-color: var(--status-approved-border);
 }
 
 .badgeRejected {
-  background-color: var(--color-error-bg);
-  color: var(--color-error);
+  background-color: var(--status-rejected-bg);
+  color: var(--status-rejected-text);
+  border-color: var(--status-rejected-border);
 }
 
 .badgeAmended {
-  background-color: #e5effa;
-  color: #005a9e;
+  background-color: var(--status-amended-bg);
+  color: var(--status-amended-text);
+  border-color: var(--status-amended-border);
+  border-style: dotted;
 }
 
 .metaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
 }
 
 .metaLabel {
@@ -125,7 +136,6 @@
 
 .metaValue {
   font-size: 13px;
-  font-weight: 600;
   color: var(--color-text-main);
 }
 
@@ -139,30 +149,31 @@
 }
 
 .adminFeedbackBox {
-  background-color: #e5effa;
-  border: 1px solid #b3d4f5;
-  color: #004578;
+  background-color: var(--color-primary-light);
+  border: 1px solid var(--color-primary);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 13px;
+  color: var(--color-text-main);
 }
 
 .decisionBar {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--color-border);
-  padding-top: 12px;
 }
 
 .noteInput {
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-card);
+  background-color: var(--color-bg-canvas);
   color: var(--color-text-main);
   font-size: 13px;
+  font-family: inherit;
 }
 
 .buttonGroup {
@@ -172,40 +183,48 @@
 }
 
 .btnApprove {
-  background-color: #107c10;
-  color: #fff;
+  padding: 7px 14px;
+  background-color: var(--status-approved-border);
+  color: #ffffff;
   border: none;
-  padding: 6px 14px;
   border-radius: var(--radius-sm);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+}
+
+:global([data-theme="dark"]) .btnApprove {
+  color: #0f141a;
 }
 
 .btnAmend {
-  background-color: #0078d4;
-  color: #fff;
+  padding: 7px 14px;
+  background-color: var(--status-amended-border);
+  color: #ffffff;
   border: none;
-  padding: 6px 14px;
   border-radius: var(--radius-sm);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+}
+
+:global([data-theme="dark"]) .btnAmend {
+  color: #0f141a;
 }
 
 .btnReject {
-  background-color: #a80000;
-  color: #fff;
+  padding: 7px 14px;
+  background-color: var(--status-rejected-border);
+  color: #ffffff;
   border: none;
-  padding: 6px 14px;
   border-radius: var(--radius-sm);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.btnApprove:disabled,
-.btnAmend:disabled,
-.btnReject:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+:global([data-theme="dark"]) .btnReject {
+  color: #0f141a;
 }
 
 .emptyState {

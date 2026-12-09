@@ -8,6 +8,19 @@ import { SessionUser } from "@/lib/auth";
 
 export const runtime = "edge";
 
+function formatStatusLabel(status: BookingStatus): string {
+  switch (status) {
+    case "Approved":
+      return "✓ Approved";
+    case "Amended":
+      return "✎ Amended";
+    case "Rejected":
+      return "✕ Rejected";
+    default:
+      return "◷ Pending";
+  }
+}
+
 export default function BookingDetailPage() {
   const params = useParams();
   const rawRef = typeof params?.reference === "string" ? decodeURIComponent(params.reference) : "";
@@ -156,7 +169,7 @@ export default function BookingDetailPage() {
           textAlign: "center",
         }}
       >
-        <h2 style={{ marginBottom: "8px" }}>Booking Not Found</h2>
+        <h1 style={{ fontSize: "20px", marginBottom: "8px" }}>Booking Not Found</h1>
         <p style={{ color: "var(--color-text-subtle)", marginBottom: "16px" }}>
           No booking exists with reference <strong>{rawRef}</strong>.
         </p>
@@ -170,32 +183,58 @@ export default function BookingDetailPage() {
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
   const canReviewWorkflow = currentUser?.role === "ADMIN" || currentUser?.role === "AV_STAFF";
 
+  const statusStyles: Record<BookingStatus, React.CSSProperties> = {
+    Approved: {
+      backgroundColor: "var(--status-approved-bg)",
+      color: "var(--status-approved-text)",
+      border: "1px solid var(--status-approved-border)",
+    },
+    Pending: {
+      backgroundColor: "var(--status-pending-bg)",
+      color: "var(--status-pending-text)",
+      border: "1px dashed var(--status-pending-border)",
+    },
+    Amended: {
+      backgroundColor: "var(--status-amended-bg)",
+      color: "var(--status-amended-text)",
+      border: "1px dotted var(--status-amended-border)",
+    },
+    Rejected: {
+      backgroundColor: "var(--status-rejected-bg)",
+      color: "var(--status-rejected-text)",
+      border: "1px solid var(--status-rejected-border)",
+    },
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
         <Link href="/" style={{ color: "var(--color-primary)", fontSize: "13px", fontWeight: 600, textDecoration: "none" }}>
           &larr; Back to Dashboard
         </Link>
-        <button
-          type="button"
-          onClick={handleCopyUrl}
-          style={{
-            padding: "6px 12px",
-            borderRadius: "4px",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-bg-card)",
-            color: "var(--color-text-main)",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          {copied ? "Direct Link Copied!" : "Copy Direct Booking URL"}
-        </button>
+        <div aria-live="polite">
+          <button
+            type="button"
+            onClick={handleCopyUrl}
+            style={{
+              padding: "6px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            {copied ? "✓ Direct Link Copied!" : "Copy Direct Booking URL"}
+          </button>
+        </div>
       </div>
 
       {/* Main Booking Summary Card */}
       <section
+        aria-labelledby="booking-ref-heading"
         style={{
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
@@ -212,7 +251,7 @@ export default function BookingDetailPage() {
             <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--color-text-subtle)", fontWeight: 600 }}>
               Unique Booking Reference
             </div>
-            <h1 style={{ fontFamily: "monospace", fontSize: "22px", color: "var(--color-primary)" }}>
+            <h1 id="booking-ref-heading" style={{ fontFamily: "monospace", fontSize: "22px", color: "var(--color-primary)" }}>
               {booking.reference}
             </h1>
           </div>
@@ -220,8 +259,8 @@ export default function BookingDetailPage() {
             <span style={{ fontSize: "12px", fontWeight: 600, padding: "4px 10px", borderRadius: "4px", backgroundColor: "var(--color-primary-light)", color: "var(--color-primary)" }}>
               {booking.classification}
             </span>
-            <span style={{ fontSize: "12px", fontWeight: 700, padding: "4px 10px", borderRadius: "4px", backgroundColor: "var(--color-bg-canvas)", border: "1px solid var(--color-border)" }}>
-              {booking.status}
+            <span style={{ fontSize: "12px", fontWeight: 700, padding: "4px 10px", borderRadius: "4px", ...statusStyles[booking.status] }}>
+              {formatStatusLabel(booking.status)}
             </span>
           </div>
         </div>
@@ -290,6 +329,7 @@ export default function BookingDetailPage() {
 
       {/* Post-Booking Deliverable Links (Frame.io & SharePoint) */}
       <section
+        aria-labelledby="deliverables-heading"
         style={{
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
@@ -302,7 +342,9 @@ export default function BookingDetailPage() {
         }}
       >
         <div>
-          <h2 style={{ fontSize: "16px", fontWeight: 600 }}>Post-Booking Deliverable Links</h2>
+          <h2 id="deliverables-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
+            Post-Booking Deliverable Links
+          </h2>
           <p style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
             Attach Frame.io review/master links for video files and SharePoint folder links for stills after the shoot.
           </p>
@@ -325,7 +367,8 @@ export default function BookingDetailPage() {
                   textDecoration: "none",
                 }}
               >
-                Open Frame.io Video Assets &nearr;
+                Open Frame.io Video Assets
+                <span className="sr-only"> (opens in new tab)</span>
               </a>
             )}
             {booking.sharepointUrl && (
@@ -344,7 +387,8 @@ export default function BookingDetailPage() {
                   textDecoration: "none",
                 }}
               >
-                Open SharePoint Image Folder &nearr;
+                Open SharePoint Image Folder
+                <span className="sr-only"> (opens in new tab)</span>
               </a>
             )}
           </div>
@@ -352,10 +396,11 @@ export default function BookingDetailPage() {
 
         <form onSubmit={handleSaveLinks} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+            <label htmlFor="detail-frameio-url" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
               Frame.io Link (Video Files)
             </label>
             <input
+              id="detail-frameio-url"
               type="url"
               placeholder="https://app.frame.io/reviews/..."
               value={frameioInput}
@@ -372,10 +417,11 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+            <label htmlFor="detail-sharepoint-url" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
               SharePoint Link (Images / Stills)
             </label>
             <input
+              id="detail-sharepoint-url"
               type="url"
               placeholder="https://dcthomson.sharepoint.com/..."
               value={sharepointInput}
@@ -392,7 +438,7 @@ export default function BookingDetailPage() {
           </div>
 
           {linkFeedback && (
-            <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-primary)" }}>
+            <div role="status" aria-live="polite" style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-primary)" }}>
               {linkFeedback}
             </div>
           )}
@@ -421,6 +467,7 @@ export default function BookingDetailPage() {
       {/* Crew Assignment & Status Controls for Tier 1 & Tier 2 */}
       {canReviewWorkflow && (
         <section
+          aria-labelledby="crew-controls-heading"
           style={{
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
@@ -432,7 +479,9 @@ export default function BookingDetailPage() {
             gap: "14px",
           }}
         >
-          <h2 style={{ fontSize: "16px", fontWeight: 600 }}>Production Crew & Status Controls</h2>
+          <h2 id="crew-controls-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
+            Production Crew & Status Controls
+          </h2>
 
           <div>
             <div style={{ fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
@@ -472,10 +521,11 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+            <label htmlFor="detail-admin-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
               Production Team Notes
             </label>
             <input
+              id="detail-admin-notes"
               type="text"
               value={adminNotes}
               onChange={(e) => setAdminNotes(e.target.value)}
@@ -496,25 +546,49 @@ export default function BookingDetailPage() {
               type="button"
               disabled={savingAction}
               onClick={() => handleStatusChange("Approved")}
-              style={{ padding: "8px 14px", borderRadius: "4px", border: "none", backgroundColor: "#107c10", color: "#fff", fontWeight: 600, cursor: "pointer" }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--status-approved-border)",
+                backgroundColor: "var(--status-approved-bg)",
+                color: "var(--status-approved-text)",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
             >
-              Approve
+              ✓ Approve
             </button>
             <button
               type="button"
               disabled={savingAction}
               onClick={() => handleStatusChange("Amended")}
-              style={{ padding: "8px 14px", borderRadius: "4px", border: "none", backgroundColor: "#0078d4", color: "#fff", fontWeight: 600, cursor: "pointer" }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--status-amended-border)",
+                backgroundColor: "var(--status-amended-bg)",
+                color: "var(--status-amended-text)",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
             >
-              Amend
+              ✎ Amend
             </button>
             <button
               type="button"
               disabled={savingAction}
               onClick={() => handleStatusChange("Rejected")}
-              style={{ padding: "8px 14px", borderRadius: "4px", border: "none", backgroundColor: "#a80000", color: "#fff", fontWeight: 600, cursor: "pointer" }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--status-rejected-border)",
+                backgroundColor: "var(--status-rejected-bg)",
+                color: "var(--status-rejected-text)",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
             >
-              Reject
+              ✕ Reject
             </button>
           </div>
         </section>

@@ -11,6 +11,19 @@ import {
 } from "@/types/booking";
 import { SessionUser } from "@/lib/auth";
 
+function formatStatusBadge(status: BookingStatus): string {
+  switch (status) {
+    case "Approved":
+      return "✓ Approved";
+    case "Amended":
+      return "✎ Amended";
+    case "Rejected":
+      return "✕ Rejected";
+    default:
+      return "◷ Pending";
+  }
+}
+
 export default function AdminQueuePage() {
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
   const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
@@ -200,15 +213,21 @@ export default function AdminQueuePage() {
         </button>
       </div>
 
-      <input
-        type="search"
-        className={styles.noteInput}
-        placeholder="Search bookings by reference, requester, keyword, location, or assigned crew..."
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-      />
+      <div>
+        <label htmlFor="admin-queue-search" className="sr-only">
+          Search booking queue by reference, requester, keyword, location, or crew
+        </label>
+        <input
+          id="admin-queue-search"
+          type="search"
+          className={styles.noteInput}
+          placeholder="Search bookings by reference, requester, keyword, location, or assigned crew..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+      </div>
 
-      <div className={styles.filterRow}>
+      <div className={styles.filterRow} role="group" aria-label="Filter bookings by status">
         {(["All", ...BOOKING_STATUSES] as const).map((tab) => {
           const count =
             tab === "All"
@@ -218,6 +237,7 @@ export default function AdminQueuePage() {
             <button
               key={tab}
               type="button"
+              aria-pressed={filter === tab}
               onClick={() => setFilter(tab)}
               className={`${styles.filterTab} ${
                 filter === tab ? styles.filterTabActive : ""
@@ -271,7 +291,7 @@ export default function AdminQueuePage() {
                     Open / Add Links &rarr;
                   </Link>
                   <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
-                    {item.status}
+                    {formatStatusBadge(item.status)}
                   </span>
                 </div>
               </div>
@@ -330,8 +350,11 @@ export default function AdminQueuePage() {
                   <div className={styles.metaLabel}>Amend Your Booking Details</div>
                   <div className={styles.metaGrid}>
                     <div>
-                      <div className={styles.metaLabel}>Start Date</div>
+                      <label htmlFor={`edit-date-${item.reference}`} className={styles.metaLabel}>
+                        Start Date
+                      </label>
                       <input
+                        id={`edit-date-${item.reference}`}
                         type="date"
                         className={styles.noteInput}
                         value={editDate}
@@ -339,8 +362,11 @@ export default function AdminQueuePage() {
                       />
                     </div>
                     <div>
-                      <div className={styles.metaLabel}>End Date</div>
+                      <label htmlFor={`edit-end-${item.reference}`} className={styles.metaLabel}>
+                        End Date
+                      </label>
                       <input
+                        id={`edit-end-${item.reference}`}
                         type="date"
                         min={editDate}
                         className={styles.noteInput}
@@ -349,8 +375,11 @@ export default function AdminQueuePage() {
                       />
                     </div>
                     <div>
-                      <div className={styles.metaLabel}>Time Window</div>
+                      <label htmlFor={`edit-time-${item.reference}`} className={styles.metaLabel}>
+                        Time Window
+                      </label>
                       <input
+                        id={`edit-time-${item.reference}`}
                         type="text"
                         className={styles.noteInput}
                         value={editTimeRange}
@@ -358,13 +387,21 @@ export default function AdminQueuePage() {
                       />
                     </div>
                   </div>
+                  <label htmlFor={`edit-details-${item.reference}`} className={styles.metaLabel}>
+                    Booking Details
+                  </label>
                   <textarea
+                    id={`edit-details-${item.reference}`}
                     rows={3}
                     className={styles.noteInput}
                     value={editDetails}
                     onChange={(e) => setEditDetails(e.target.value)}
                   />
+                  <label htmlFor={`edit-notes-${item.reference}`} className={styles.metaLabel}>
+                    Additional Notes
+                  </label>
                   <textarea
+                    id={`edit-notes-${item.reference}`}
                     rows={2}
                     placeholder="Additional notes..."
                     className={styles.noteInput}
@@ -454,7 +491,11 @@ export default function AdminQueuePage() {
                         </div>
                       )}
 
+                      <label htmlFor={`admin-note-${item.reference}`} className="sr-only">
+                        Production team notes for {item.reference}
+                      </label>
                       <input
+                        id={`admin-note-${item.reference}`}
                         type="text"
                         className={styles.noteInput}
                         placeholder="Optional production notes or amendment instructions..."
@@ -474,7 +515,7 @@ export default function AdminQueuePage() {
                           disabled={savingRef === item.reference}
                           onClick={() => handleDecision(item.reference, "Approved")}
                         >
-                          Approve
+                          ✓ Approve
                         </button>
                         <button
                           type="button"
@@ -482,7 +523,7 @@ export default function AdminQueuePage() {
                           disabled={savingRef === item.reference}
                           onClick={() => handleDecision(item.reference, "Amended")}
                         >
-                          Amend
+                          ✎ Amend
                         </button>
                         <button
                           type="button"
@@ -490,7 +531,7 @@ export default function AdminQueuePage() {
                           disabled={savingRef === item.reference}
                           onClick={() => handleDecision(item.reference, "Rejected")}
                         >
-                          Reject
+                          ✕ Reject
                         </button>
                       </div>
                     </div>
@@ -504,7 +545,7 @@ export default function AdminQueuePage() {
                           className={styles.btnAmend}
                           onClick={() => startTier3Edit(item)}
                         >
-                          Amend & Resubmit Booking
+                          ✎ Amend & Resubmit Booking
                         </button>
                       </div>
                     </div>

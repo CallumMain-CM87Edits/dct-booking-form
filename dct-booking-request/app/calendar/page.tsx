@@ -15,6 +15,19 @@ function toISODate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function getStatusSymbol(status: BookingSubmissionResult["status"]): string {
+  switch (status) {
+    case "Approved":
+      return "✓";
+    case "Amended":
+      return "✎";
+    case "Rejected":
+      return "✕";
+    default:
+      return "◷";
+  }
+}
+
 export default function ProductionCalendarPage() {
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
   const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
@@ -156,15 +169,15 @@ export default function ProductionCalendarPage() {
         <div>
           <h1 className={styles.title}>Production Schedule Calendar</h1>
           <p className={styles.subtitle}>
-            Click any booking to view shoot details{canAssignStaff ? " and assign production staff." : "."}
+            Select any booking to view shoot details{canAssignStaff ? " and assign production staff." : "."}
           </p>
         </div>
 
-        <div className={styles.controls}>
+        <div className={styles.controls} role="group" aria-label="Calendar month navigation">
           <button type="button" className={styles.navBtn} onClick={prevMonth}>
             &larr; Prev
           </button>
-          <span className={styles.monthLabel}>{monthTitle}</span>
+          <span className={styles.monthLabel} aria-live="polite">{monthTitle}</span>
           <button type="button" className={styles.navBtn} onClick={nextMonth}>
             Next &rarr;
           </button>
@@ -175,22 +188,25 @@ export default function ProductionCalendarPage() {
       </div>
 
       <div className={styles.legendRow}>
-        <div className={styles.legendGroup}>
-          <span className={styles.legendItem}>
-            <span className={styles.dot} style={{ backgroundColor: "#107c10" }} />
-            Approved
+        <div className={styles.legendGroup} aria-label="Booking status legend">
+          <span className={`${styles.legendItem} ${styles.eventPillApproved}`}>
+            ✓ Approved
           </span>
-          <span className={styles.legendItem}>
-            <span className={styles.dot} style={{ backgroundColor: "#d49b00" }} />
-            Pending
+          <span className={`${styles.legendItem} ${styles.eventPillPending}`}>
+            ◷ Pending
           </span>
-          <span className={styles.legendItem}>
-            <span className={styles.dot} style={{ backgroundColor: "#0078d4" }} />
-            Amended
+          <span className={`${styles.legendItem} ${styles.eventPillAmended}`}>
+            ✎ Amended
           </span>
+          {showRejected && (
+            <span className={`${styles.legendItem} ${styles.eventPillRejected}`}>
+              ✕ Rejected
+            </span>
+          )}
         </div>
 
         <label
+          htmlFor="calendar-show-rejected"
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -201,6 +217,7 @@ export default function ProductionCalendarPage() {
           }}
         >
           <input
+            id="calendar-show-rejected"
             type="checkbox"
             checked={showRejected}
             onChange={(e) => setShowRejected(e.target.checked)}
@@ -210,7 +227,11 @@ export default function ProductionCalendarPage() {
       </div>
 
       {selectedBooking && (
-        <section className={styles.detailCard}>
+        <section
+          aria-label={`Selected booking details for ${selectedBooking.reference}`}
+          aria-live="polite"
+          className={styles.detailCard}
+        >
           <div className={styles.detailHeader}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <Link
@@ -220,7 +241,7 @@ export default function ProductionCalendarPage() {
                 {selectedBooking.reference}
               </Link>
               <span style={{ fontSize: "12px", fontWeight: 600, padding: "2px 8px", borderRadius: "3px", backgroundColor: "var(--color-primary-light)", color: "var(--color-primary)" }}>
-                {selectedBooking.brand} &bull; {selectedBooking.status}
+                {selectedBooking.brand} &bull; {getStatusSymbol(selectedBooking.status)} {selectedBooking.status}
               </span>
             </div>
 
@@ -300,7 +321,7 @@ export default function ProductionCalendarPage() {
           <div>
             <div className={styles.metaLabel}>
               {canAssignStaff
-                ? "Assign Production Staff (Click to Toggle)"
+                ? "Assign Production Staff (Toggle Checkboxes)"
                 : "Assigned Production Staff"}
             </div>
 
@@ -350,7 +371,7 @@ export default function ProductionCalendarPage() {
           Loading production calendar...
         </div>
       ) : (
-        <div className={styles.calendarGrid}>
+        <div className={styles.calendarGrid} role="region" aria-label={`Schedule grid for ${monthTitle}`}>
           {WEEKDAYS.map((day) => (
             <div key={day} className={styles.dayHeader}>
               {day}
@@ -396,11 +417,12 @@ export default function ProductionCalendarPage() {
                       key={`${ev.reference}-${iso}`}
                       type="button"
                       onClick={() => setSelectedRef(ev.reference)}
+                      aria-label={`${ev.reference} ${ev.brand} (${ev.status}) on ${iso}, ${ev.timeRange}`}
                       className={`${styles.eventPill} ${getPillClass(ev.status)}`}
-                      title={`${ev.reference}: ${ev.bookingDetails}`}
+                      title={`${ev.reference} (${ev.status}): ${ev.bookingDetails}`}
                     >
                       <span className={styles.eventTitle}>
-                        {ev.brand}{dayTag}
+                        {getStatusSymbol(ev.status)} {ev.brand}{dayTag}
                       </span>
                       <span className={styles.eventSub}>
                         {ev.timeRange} &bull; {crewNames}
