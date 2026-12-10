@@ -413,8 +413,8 @@ function buildInsertBookingStatementWithCols(
   record: BookingSubmissionResult
 ): D1PreparedStatement {
   const additionalStaffText = Array.isArray(record.additionalStaff)
-    ? record.additionalStaff.filter(Boolean).join(", ") || null
-    : record.additionalStaff || null;
+    ? record.additionalStaff.filter(Boolean).join(", ")
+    : (record.additionalStaff || "").trim();
 
   const candidateValues: Record<string, unknown> = {
     id: record.id,
@@ -436,14 +436,14 @@ function buildInsertBookingStatementWithCols(
     photographer_required: record.photographerRequired ? 1 : 0,
     additional_staff: additionalStaffText,
     assigned_staff: JSON.stringify(record.assignedStaff || []),
-    staff_master_url: record.staffMasterUrl || null,
+    staff_master_url: record.staffMasterUrl || "",
     frameio_url: record.frameioUrl || null,
     sharepoint_url: record.sharepointUrl || null,
     meeting_transcript_url: record.meetingTranscriptUrl || null,
     meeting_notes: record.meetingNotes || null,
-    notes: record.notes || null,
-    admin_notes: record.adminNotes || null,
-    created_by_email: record.createdByEmail || null,
+    notes: record.notes || "",
+    admin_notes: record.adminNotes || "",
+    created_by_email: record.createdByEmail || "",
     submitted_at: record.submittedAt,
     created_at: record.submittedAt,
   };
@@ -641,7 +641,7 @@ export async function updateBookingDetailsByUser(
     location_mode: updates.locationMode,
     location_address: updates.locationAddress || null,
     photographer_required: updates.photographerRequired ? 1 : 0,
-    notes: updates.notes || null,
+    notes: updates.notes || "",
   };
 
   const activeEntries = Object.entries(candidateFields).filter(([col]) =>
