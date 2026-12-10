@@ -80,6 +80,8 @@ export const bookingFormSchema = z
     endTime: z.string().min(1, "End time is required."),
     locationMode: z.enum(LOCATION_MODES),
     locationAddress: z.string().trim().optional(),
+    locationLatitude: z.number().optional(),
+    locationLongitude: z.number().optional(),
     photographerRequired: z.boolean().default(false),
     additionalStaff: z
       .union([z.array(z.string()), z.string().trim()])
@@ -128,6 +130,8 @@ export interface BookingSubmissionResult {
   timeRange: string;
   locationMode: LocationMode;
   locationAddress?: string;
+  locationLatitude?: number;
+  locationLongitude?: number;
   photographerRequired: boolean;
   additionalStaff?: string[] | string;
   assignedStaff: AssignedStaffMember[];
