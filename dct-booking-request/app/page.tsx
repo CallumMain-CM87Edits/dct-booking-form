@@ -76,7 +76,6 @@ export default function DashboardPage() {
     };
   }, [bookings]);
 
-  // Keep ALL non-rejected bookings (including past shoot dates like 2026-12-09) visible by default
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return bookings
@@ -110,7 +109,7 @@ export default function DashboardPage() {
   }, [bookings, statusFilter, brandFilter, searchQuery]);
 
   return (
-    <div style={{ maxWidth: "1200px", margin: "24px auto", padding: "0 16px" }}>
+    <div style={{ maxWidth: "1280px", margin: "24px auto", padding: "0 16px" }}>
       {/* Header Bar */}
       <div
         style={{
@@ -150,6 +149,7 @@ export default function DashboardPage() {
               fontSize: "13px",
               fontWeight: 600,
               textDecoration: "none",
+              whiteSpace: "nowrap",
             }}
           >
             + New Booking Request
@@ -165,6 +165,7 @@ export default function DashboardPage() {
               fontSize: "13px",
               fontWeight: 600,
               textDecoration: "none",
+              whiteSpace: "nowrap",
             }}
           >
             Schedule Calendar
@@ -181,6 +182,7 @@ export default function DashboardPage() {
                 fontSize: "13px",
                 fontWeight: 600,
                 textDecoration: "none",
+                whiteSpace: "nowrap",
               }}
             >
               Production Queue
@@ -199,6 +201,7 @@ export default function DashboardPage() {
                   fontSize: "13px",
                   fontWeight: 600,
                   textDecoration: "none",
+                  whiteSpace: "nowrap",
                 }}
               >
                 Bulk CSV Upload
@@ -214,6 +217,7 @@ export default function DashboardPage() {
                   fontSize: "13px",
                   fontWeight: 600,
                   textDecoration: "none",
+                  whiteSpace: "nowrap",
                 }}
               >
                 Manage Users
@@ -426,14 +430,31 @@ export default function DashboardPage() {
                   borderBottom: "1px solid var(--color-border)",
                 }}
               >
-                <th style={{ padding: "10px 12px" }}>Reference</th>
-                <th style={{ padding: "10px 12px" }}>Status</th>
-                <th style={{ padding: "10px 12px" }}>Brand</th>
-                <th style={{ padding: "10px 12px" }}>Booking Type</th>
-                <th style={{ padding: "10px 12px" }}>Date &amp; Time</th>
-                <th style={{ padding: "10px 12px" }}>Requester</th>
-                <th style={{ padding: "10px 12px" }}>Location</th>
-                <th style={{ padding: "10px 12px" }}>Review / Action</th>
+                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                  Reference
+                </th>
+                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                  Status
+                </th>
+                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                  Brand
+                </th>
+                <th style={{ padding: "10px 12px" }}>Booking &amp; Brief</th>
+                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                  Schedule &amp; Location
+                </th>
+                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                  Requester
+                </th>
+                <th
+                  style={{
+                    padding: "10px 12px",
+                    textAlign: "right",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -441,6 +462,11 @@ export default function DashboardPage() {
                 const statusMeta = getStatusMeta(booking.status);
                 const isMultiDay =
                   booking.endDate && booking.endDate !== booking.date;
+                const locationText =
+                  booking.locationMode === "Online Only"
+                    ? "Online Only"
+                    : booking.locationAddress || "Physical Location";
+
                 return (
                   <tr
                     key={booking.reference}
@@ -450,7 +476,9 @@ export default function DashboardPage() {
                       style={{
                         padding: "10px 12px",
                         fontFamily: "monospace",
+                        fontSize: "12px",
                         fontWeight: 700,
+                        whiteSpace: "nowrap",
                       }}
                     >
                       <a
@@ -463,24 +491,28 @@ export default function DashboardPage() {
                         {booking.reference}
                       </a>
                     </td>
-                    <td style={{ padding: "10px 12px" }}>
+                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
                       <span
                         style={{
-                          display: "inline-block",
-                          padding: "2px 8px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "3px 9px",
                           borderRadius: "999px",
                           fontSize: "11px",
                           fontWeight: 700,
+                          whiteSpace: "nowrap",
                           backgroundColor: statusMeta.bgVar,
                           border: `1px solid ${statusMeta.borderVar}`,
                           color: statusMeta.textVar,
                         }}
                       >
-                        {statusMeta.symbol} {statusMeta.label}
+                        <span>{statusMeta.symbol}</span>
+                        <span>{statusMeta.label}</span>
                       </span>
                     </td>
-                    <td style={{ padding: "10px 12px" }}>
-                      <div>{booking.brand}</div>
+                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                      <div style={{ fontWeight: 600 }}>{booking.brand}</div>
                       <div
                         style={{
                           fontSize: "11px",
@@ -490,15 +522,28 @@ export default function DashboardPage() {
                         {booking.classification}
                       </div>
                     </td>
-                    <td style={{ padding: "10px 12px" }}>
-                      <div style={{ fontWeight: 600 }}>
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        minWidth: "220px",
+                        maxWidth: "340px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={booking.bookingType}
+                      >
                         {booking.bookingType}
                       </div>
                       <div
                         style={{
                           fontSize: "12px",
                           color: "var(--color-text-subtle)",
-                          maxWidth: "260px",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -509,23 +554,38 @@ export default function DashboardPage() {
                       </div>
                     </td>
                     <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                      <div>
+                      <div style={{ fontWeight: 500 }}>
                         {formatDisplayDate(booking.date)}
                         {isMultiDay
                           ? ` → ${formatDisplayDate(booking.endDate)}`
-                          : ""}
+                          : ""}{" "}
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            color: "var(--color-text-subtle)",
+                          }}
+                        >
+                          ({booking.timeRange})
+                        </span>
                       </div>
                       <div
                         style={{
                           fontSize: "11px",
                           color: "var(--color-text-subtle)",
+                          maxWidth: "210px",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
                         }}
+                        title={locationText}
                       >
-                        {booking.timeRange}
+                        {locationText}
                       </div>
                     </td>
-                    <td style={{ padding: "10px 12px" }}>
-                      <div>{booking.requesterName}</div>
+                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                      <div style={{ fontWeight: 500 }}>
+                        {booking.requesterName}
+                      </div>
                       <div
                         style={{
                           fontSize: "11px",
@@ -535,12 +595,13 @@ export default function DashboardPage() {
                         {booking.requesterEmail}
                       </div>
                     </td>
-                    <td style={{ padding: "10px 12px" }}>
-                      {booking.locationMode === "Online Only"
-                        ? "Online Only"
-                        : booking.locationAddress || "Physical Location"}
-                    </td>
-                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        textAlign: "right",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       <a
                         href={`/bookings/${encodeURIComponent(booking.reference)}`}
                         style={{
@@ -555,7 +616,7 @@ export default function DashboardPage() {
                           textDecoration: "none",
                         }}
                       >
-                        Open / Review &rarr;
+                        Review &rarr;
                       </a>
                     </td>
                   </tr>
