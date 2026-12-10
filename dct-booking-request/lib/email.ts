@@ -147,13 +147,16 @@ async function sendResendEmail(params: {
 
 function resolveBookingUrl(reference: string, fallbackOrigin?: string): string {
   const env = getEmailEnv();
-  const rawBase =
-    env.APP_BASE_URL?.trim() ||
-    fallbackOrigin?.trim() ||
-    "https://evbooking.link";
+  const rawBase = (
+    env.APP_BASE_URL ||
+    fallbackOrigin ||
+    "https://evbooking.link"
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const normalizedBase = /^https?:\/\//i.test(rawBase)
-    ? rawBase.replace(/\/+$/, "")
-    : `https://${rawBase.replace(/\/+$/, "")}`;
+    ? rawBase
+    : `https://${rawBase}`;
   return `${normalizedBase}/bookings/${encodeURIComponent(reference)}`;
 }
 
