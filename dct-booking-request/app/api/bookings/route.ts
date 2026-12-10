@@ -4,6 +4,7 @@ import { generateBookingReference } from "@/lib/utils";
 import { insertBooking, listBookings, findBookingByRef } from "@/lib/db";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { listStaffUsers } from "@/lib/users";
+import { notifyBookingSubmitted } from "@/lib/email";
 
 export const runtime = "edge";
 
@@ -100,6 +101,9 @@ export async function POST(request: NextRequest) {
     };
 
     await insertBooking(record);
+
+    // Send submission notification to all ADMIN users (+ Eve Conroy if photographerRequired)
+    await notifyBookingSubmitted(record, request.nextUrl.origin);
 
     return NextResponse.json(record, { status: 201 });
   } catch (err: unknown) {

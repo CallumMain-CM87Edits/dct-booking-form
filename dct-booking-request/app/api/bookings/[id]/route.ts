@@ -10,6 +10,7 @@ import {
 } from "@/lib/db";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { listStaffUsers } from "@/lib/users";
+import { notifyBookingStatusChanged } from "@/lib/email";
 
 export const runtime = "edge";
 
@@ -100,7 +101,7 @@ export async function PATCH(
       }
     }
 
-    // Update Deliverables, Meeting Transcript URL, and Meeting Notes (or append via AI assistant)
+    // Update Deliverables, Meeting Transcript URL, and Meeting Notes
     if (
       body.action === "UPDATE_DELIVERABLES_AND_MEETING" ||
       body.action === "APPEND_MEETING_NOTES"
@@ -122,10 +123,7 @@ export async function PATCH(
             typeof body.meetingNotes === "string" ? body.meetingNotes.trim() : "";
           if (addition) {
             meetingNotes = meetingNotes
-              ? `${meetingNotes}
-
----
-${addition}`
+              ? `${meetingNotes}\n\n---\n${addition}`
               : addition;
           }
         } else if (typeof body.meetingNotes === "string") {
@@ -236,7 +234,16 @@ ${addition}`
       );
     }
 
+    const previousStatus = existing.status;
     await updateBookingDecision(reference, status, adminNotes);
+
+    await notifyBookingStatusChanged({
+      booking: existing,
+      previousStatus,
+      newStatus: status,
+      adminNotes,
+      origin: request.nextUrl.origin,
+    });
 
     return NextResponse.json(
       { reference, status, adminNotes },

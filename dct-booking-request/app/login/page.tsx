@@ -2,16 +2,15 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/booking-form.module.css";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
@@ -25,63 +24,139 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Sign in failed.");
+        setError(data.error || "Invalid credentials.");
+        setLoading(false);
+        return;
       }
 
-      if (data.mustResetPassword) {
+      if (data.mustChangePassword) {
         router.push("/reset-password");
       } else {
         router.push("/");
       }
       router.refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Authentication error.");
-    } finally {
+    } catch {
+      setError("Network error while signing in.");
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: "420px", margin: "40px auto" }}>
-      <form className={styles.card} onSubmit={handleLogin}>
-        <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Sign in to DCT Production Hub</div>
-          <div className={styles.cardDescription}>
-            Enter your assigned credentials to access bookings
-          </div>
+    <div
+      style={{
+        maxWidth: "420px",
+        margin: "48px auto",
+        backgroundColor: "var(--color-bg-card)",
+        border: "1px solid var(--color-border)",
+        borderRadius: "8px",
+        padding: "28px",
+        boxShadow: "var(--shadow-card)",
+      }}
+    >
+      <div style={{ textAlign: "center", marginBottom: "20px" }}>
+        <img
+          src="/brand-logo.svg"
+          alt="Energy Voice / E-FWD"
+          className="brand-logo"
+          style={{ height: "38px", width: "auto", margin: "0 auto 14px" }}
+        />
+        <h1 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "6px" }}>
+          Sign in to Energy Video Production System
+        </h1>
+        <p style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
+          Enter your assigned credentials to manage Energy Voice and E-FWD video bookings
+        </p>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            padding: "10px 12px",
+            borderRadius: "4px",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "14px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div>
+          <label
+            htmlFor="login-email"
+            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+          >
+            Email Address
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="name@dcthomson.co.uk"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "14px",
+            }}
+          />
         </div>
 
-        <div className={styles.cardContent}>
-          {error && <div className={styles.errorBanner}>{error}</div>}
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.label}>Email Address</label>
-            <input
-              type="email"
-              required
-              placeholder="name@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={styles.input}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.label}>Password</label>
-            <input
-              type="password"
-              required
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={styles.input}
-            />
-          </div>
-
-          <button type="submit" className={styles.buttonPrimary} disabled={loading}>
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
+        <div>
+          <label
+            htmlFor="login-password"
+            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+          >
+            Password
+          </label>
+          <input
+            id="login-password"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "14px",
+            }}
+          />
         </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            marginTop: "4px",
+            padding: "10px 16px",
+            borderRadius: "4px",
+            border: "none",
+            backgroundColor: "var(--color-primary)",
+            color: "#ffffff",
+            fontSize: "14px",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          {loading ? "Signing in..." : "Sign In"}
+        </button>
       </form>
     </div>
   );
