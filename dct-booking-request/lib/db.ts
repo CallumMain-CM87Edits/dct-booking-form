@@ -6,15 +6,16 @@ import {
 } from "@/types/booking";
 import { UserRole } from "./auth";
 
-interface D1PreparedStatement {
+export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
   all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
   run(): Promise<{ success: boolean }>;
 }
 
-interface D1Database {
+export interface D1Database {
   prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
 }
 
 export interface DbUserRecord {
@@ -284,15 +285,15 @@ export async function findBookingByRef(
   return row ? mapRowToBooking(row) : null;
 }
 
-export async function insertBooking(
+export function buildInsertBookingStatement(
+  db: D1Database,
   record: BookingSubmissionResult
-): Promise<void> {
-  const db = getD1();
+): D1PreparedStatement {
   const additionalStaffText = Array.isArray(record.additionalStaff)
     ? record.additionalStaff.filter(Boolean).join(", ") || null
     : record.additionalStaff || null;
 
-  await db
+  return db
     .prepare(
       `INSERT INTO bookings (
         id, reference, status, classification, requester_name, requester_email,
@@ -333,8 +334,26 @@ export async function insertBooking(
       record.adminNotes || null,
       record.createdByEmail || null,
       record.submittedAt
-    )
-    .run();
+    );
+}
+
+export async function insertBooking(
+  record: BookingSubmissionResult
+): Promise<void> {
+  const db = getD1();
+  await buildInsertBookingStatement(db, record).run();
+}
+
+export async function insertBookingsBatch(
+  records: BookingSubmissionResult[]
+): Promise<void> {
+  if (records.length === 0) return;
+  const db = getD1();
+  const statements = records.map((r) => buildInsertBookingStatement(db, r));
+  // D1 supports up to 100 statements per batch call
+  for (let i = 0; i < statements.length; i += 50) {
+    await db.batch(statements.slice(i, i + 50));
+  }
 }
 
 export async function updateBookingDecision(

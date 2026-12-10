@@ -147,12 +147,14 @@ async function sendResendEmail(params: {
 
 function resolveBookingUrl(reference: string, fallbackOrigin?: string): string {
   const env = getEmailEnv();
-  const base = (
-    env.APP_BASE_URL ||
-    fallbackOrigin ||
-    "https://evbooking.link"
-  ).replace(/\/+$/, "");
-  return `${base}/bookings/${encodeURIComponent(reference)}`;
+  const rawBase =
+    env.APP_BASE_URL?.trim() ||
+    fallbackOrigin?.trim() ||
+    "https://evbooking.link";
+  const normalizedBase = /^https?:\/\//i.test(rawBase)
+    ? rawBase.replace(/\/+$/, "")
+    : `https://${rawBase.replace(/\/+$/, "")}`;
+  return `${normalizedBase}/bookings/${encodeURIComponent(reference)}`;
 }
 
 function buildBookingSummaryHtml(
@@ -169,13 +171,14 @@ function buildBookingSummaryHtml(
     booking.locationMode === "Online Only"
       ? "Online Only"
       : booking.locationAddress || "Physical Location";
+  const safeUrl = escapeHtml(bookingUrl);
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1b1f24; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden;">
       <div style="background-color: #005a9e; color: #ffffff; padding: 18px 24px;">
         <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.9;">Energy Video Production System</div>
-        <h1 style="margin: 4px 0 0; font-size: 20px;">${escapeHtml(bannerTitle)}</h1>
-        <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95;">${escapeHtml(bannerSub)}</p>
+        <h1 style="margin: 4px 0 0; font-size: 20px; color: #ffffff;">${escapeHtml(bannerTitle)}</h1>
+        <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95; color: #ffffff;">${escapeHtml(bannerSub)}</p>
       </div>
       <div style="padding: 20px 24px; background-color: #ffffff;">
         <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
@@ -231,9 +234,19 @@ function buildBookingSummaryHtml(
             : ""
         }
 
-        <a href="${escapeHtml(bookingUrl)}" style="display: inline-block; padding: 10px 18px; background-color: #005a9e; color: #ffffff; text-decoration: none; border-radius: 4px; font-weight: 600; font-size: 14px;">
-          Open Booking Record &rarr;
-        </a>
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 0 14px 0;">
+          <tr>
+            <td align="center" bgcolor="#005a9e" style="border-radius: 4px; background-color: #005a9e;">
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 22px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 4px; border: 1px solid #005a9e;">
+                Open Booking Record &rarr;
+              </a>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin: 0; font-size: 12px; color: #525c68; word-break: break-all;">
+          Direct link: <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #005a9e; text-decoration: underline;">${safeUrl}</a>
+        </p>
       </div>
     </div>
   `;

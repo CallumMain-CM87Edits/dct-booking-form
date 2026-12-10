@@ -253,7 +253,6 @@ export async function verifyPassword(
     if (!storedHash) return false;
     const cleanStored = storedHash.trim();
 
-    // Format 1: pbkdf2$iterations$salt$hash (or pbkdf2$salt$hash)
     if (cleanStored.startsWith("pbkdf2$")) {
       const parts = cleanStored.split("$");
       if (parts.length !== 3 && parts.length !== 4) return false;
@@ -268,7 +267,6 @@ export async function verifyPassword(
       );
     }
 
-    // Format 2: Separate salt column in D1 (hex or base64/base64url)
     if (legacySalt) {
       const salt = decodeSalt(legacySalt);
       const actualBytes = await derivePbkdf2(password, salt, 100000, 256);
@@ -279,7 +277,6 @@ export async function verifyPassword(
       );
     }
 
-    // Format 3: Plaintext fallback
     return password === cleanStored;
   } catch {
     return false;

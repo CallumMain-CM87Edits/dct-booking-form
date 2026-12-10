@@ -1,20 +1,15 @@
 # Changelog — Energy Video Production System
 
-All notable changes to the Energy Video Production System are documented in this file.
-
----
-
-## [v1.7.0] - 2026-12-10
+## [v1.7.1] - 2026-12-10
 ### Added
-- **Automated Email Notifications via Resend (`lib/email.ts`):**
-  - Sends new-booking alerts to all `ADMIN` users in D1 upon submission, plus an automatic copy to **Eve Conroy** (matched by name or `econroy@` prefix in D1) whenever `photographerRequired` is checked.
-  - Sends approval, amendment-request (including production team notes), and cancellation/rejection notifications directly to the booking submitter (`requesterEmail` and `createdByEmail`).
-  - Sets `reply_to` dynamically to all `ADMIN` users in D1.
-  - Supports `EMAIL_TEST_OVERRIDE` so all outgoing emails and `.ics` invites route exclusively to a test inbox during QA without altering database user accounts.
-- **RFC 5545 Outlook & Teams Calendar Invites (`lib/ics.ts`):**
-  - Attaches a standard `.ics` (`METHOD:REQUEST`) calendar invitation on **Approved** bookings to all `ADMIN` users, the encrypted `TEAM_CALENDAR_EMAIL` shared mailbox, the booking submitter, and **Eve Conroy** (when `photographerRequired` is enabled).
-  - Attaches a matching `.ics` (`METHOD:CANCEL`) calendar cancellation notice when a previously approved booking is rejected/cancelled.
+- **Self-Service Login Password Reset (`app/login/page.tsx`, `app/reset-password/page.tsx`, `app/api/auth/forgot-password/route.ts`):**
+  - Added "Forgot password?" option directly on the sign-in card.
+  - Sends 30-minute HMAC-signed password reset links via Resend with Outlook-safe `<table>` button markup and plain-text fallback URLs.
+- **Admin-Only Silent CSV Bulk Upload (`app/bulk-upload/page.tsx`, `components/bulk-booking-upload.tsx`, `app/api/bookings/bulk/route.ts`, `lib/csv-bulk.ts`):**
+  - Two-step **Verify CSV → Confirm & Import** workflow with line-by-line validation, duplicate checks, downloadable verification/receipt CSVs, and **zero** email notifications.
+- **Pre-Build Typecheck Gate (`package.json`, `ARCHITECTURE.md`):**
+  - `npm run build` now executes `tsc --noEmit` prior to `next build`.
 
-### Changed
-- **Login Page Branding (`app/login/page.tsx`):** Updated sign-in heading and subtitle to **"Sign in to Energy Video Production System"** with `/brand-logo.svg`.
-- **Unified Auth & D1 Module Exports (`lib/auth.ts`, `lib/db.ts`, `lib/users.ts`):** Exported all user and session helpers (`UserRole = "ADMIN" | "AV_STAFF" | "BOOKING"`, `getCurrentUser`, `getSessionUserFromRequest`, `findUserByEmail`, `listAllUsers`, `insertUser`, `updateUserPassword`, `deleteUserById`) consistently across all API routes.
+### Fixed
+- **Legacy Salt & Hash Compatibility (`lib/auth.ts`, `lib/db.ts`):** Synchronized `salt` and `password_hash` across hex/Base64URL formats and D1 user updates.
+- **Outlook Email Buttons (`lib/email.ts`):** Upgraded booking notification CTAs to `<table>` button cells with clickable fallback links.

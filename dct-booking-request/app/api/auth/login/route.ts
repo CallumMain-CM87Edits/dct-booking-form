@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const valid = await verifyPassword(password, user.password_hash);
+    const valid = await verifyPassword(password, user.password_hash, user.salt);
     if (!valid) {
       return NextResponse.json(
         { error: "Invalid email or password." },

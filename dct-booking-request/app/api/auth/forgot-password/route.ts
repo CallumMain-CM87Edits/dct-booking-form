@@ -33,7 +33,7 @@ async function createPasswordResetToken(
   email: string,
   secret: string
 ): Promise<string> {
-  const exp = Math.floor(Date.now() / 1000) + 60 * 30; // 30 minutes
+  const exp = Math.floor(Date.now() / 1000) + 60 * 30;
   const payloadObj = { purpose: "password_reset", userId, email, exp };
   const payloadB64 = toBase64Url(
     new TextEncoder().encode(JSON.stringify(payloadObj))
@@ -84,15 +84,17 @@ export async function POST(request: NextRequest) {
 
     const user = await findUserByEmail(email);
 
-    // Always return 200 to avoid leaking registered emails, but send email if user exists
     if (user) {
       const token = await createPasswordResetToken(user.id, user.email, secret);
-      const baseUrl = (
+      const rawBase =
         env.APP_BASE_URL?.trim() ||
         request.nextUrl.origin ||
-        "https://evbooking.link"
-      ).replace(/\/+$/, "");
-      const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        "https://evbooking.link";
+      const normalizedBase = /^https?:\/\//i.test(rawBase)
+        ? rawBase.replace(/\/+$/, "")
+        : `https://${rawBase.replace(/\/+$/, "")}`;
+
+      const resetUrl = `${normalizedBase}/reset-password?token=${encodeURIComponent(token)}`;
 
       const from =
         env.RESEND_FROM_EMAIL?.trim() ||
@@ -114,20 +116,32 @@ export async function POST(request: NextRequest) {
         : "";
 
       const html = `${banner}
-        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;border:1px solid #d0d7de;border-radius:8px;overflow:hidden;color:#1b1f24;">
-          <div style="background:#005a9e;color:#ffffff;padding:18px 24px;">
+        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #d0d7de;border-radius:8px;overflow:hidden;color:#1b1f24;">
+          <div style="background-color:#005a9e;color:#ffffff;padding:18px 24px;">
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.04em;opacity:0.9;">Energy Video Production System</div>
-            <h1 style="margin:4px 0 0;font-size:20px;">Reset Your Password</h1>
+            <h1 style="margin:4px 0 0;font-size:20px;color:#ffffff;">Reset Your Password</h1>
           </div>
-          <div style="padding:22px 24px;background:#ffffff;">
+          <div style="padding:22px 24px;background-color:#ffffff;">
             <p style="margin:0 0 14px;font-size:14px;">Hi ${user.name},</p>
             <p style="margin:0 0 18px;font-size:14px;line-height:1.5;">
               We received a request to reset your password for the Energy Video Production System. Click the button below to choose a new password. This link expires in 30 minutes.
             </p>
-            <a href="${resetUrl}" style="display:inline-block;padding:10px 18px;background:#005a9e;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:600;font-size:14px;">
-              Set New Password &rarr;
-            </a>
-            <p style="margin:18px 0 0;font-size:12px;color:#525c68;">
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px 0;">
+              <tr>
+                <td align="center" bgcolor="#005a9e" style="border-radius:4px;background-color:#005a9e;">
+                  <a href="${resetUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:4px;border:1px solid #005a9e;">
+                    Set New Password &rarr;
+                  </a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0 0 8px;font-size:12px;color:#525c68;">
+              If the button above does not work, copy and paste this link into your browser:
+            </p>
+            <p style="margin:0 0 16px;font-size:12px;word-break:break-all;">
+              <a href="${resetUrl}" target="_blank" rel="noopener noreferrer" style="color:#005a9e;text-decoration:underline;">${resetUrl}</a>
+            </p>
+            <p style="margin:0;font-size:12px;color:#525c68;">
               If you did not request a password reset, you can safely ignore this email.
             </p>
           </div>
