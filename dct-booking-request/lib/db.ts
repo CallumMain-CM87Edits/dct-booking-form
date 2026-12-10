@@ -38,6 +38,47 @@ export function getD1(): D1Database {
   return env.DB;
 }
 
+let cachedBookingCols: Set<string> | null = null;
+
+async function getBookingTableColumns(db: D1Database): Promise<Set<string>> {
+  if (cachedBookingCols) return cachedBookingCols;
+  try {
+    const { results } = await db
+      .prepare("PRAGMA table_info(bookings)")
+      .all<{ name: string }>();
+    if (results && results.length > 0) {
+      cachedBookingCols = new Set(results.map((r) => r.name.toLowerCase()));
+      return cachedBookingCols;
+    }
+  } catch {
+    // Fall back to default column set below if PRAGMA is restricted
+  }
+  return new Set([
+    "id",
+    "reference",
+    "status",
+    "classification",
+    "requester_name",
+    "requester_email",
+    "brand",
+    "booking_type",
+    "booking_details",
+    "date",
+    "end_date",
+    "time_range",
+    "location_mode",
+    "location_address",
+    "photographer_required",
+    "additional_staff",
+    "assigned_staff",
+    "staff_master_url",
+    "notes",
+    "admin_notes",
+    "created_by_email",
+    "created_at",
+  ]);
+}
+
 function extractSaltFromHash(passwordHash: string): string {
   if (passwordHash.startsWith("pbkdf2$")) {
     const parts = passwordHash.split("$");
@@ -261,7 +302,7 @@ export async function findPhotographerEmailByName(
 
 interface RawBookingRow {
   id: string;
-  reference: string;
+  reference?: string | null;
   status: BookingStatus;
   classification: string;
   requester_name: string;
@@ -287,7 +328,8 @@ interface RawBookingRow {
   notes?: string | null;
   admin_notes?: string | null;
   created_by_email?: string | null;
-  submitted_at: string;
+  submitted_at?: string | null;
+  created_at?: string | null;
 }
 
 function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
@@ -301,9 +343,11 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
     }
   }
 
+  const ref = (row.reference || row.id || "").trim();
+
   return {
     id: row.id,
-    reference: row.reference,
+    reference: ref,
     status: row.status,
     classification: row.classification as BookingSubmissionResult["classification"],
     requesterName: row.requester_name,
@@ -329,14 +373,21 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
     notes: row.notes || undefined,
     adminNotes: row.admin_notes || undefined,
     createdByEmail: row.created_by_email || undefined,
-    submittedAt: row.submitted_at,
+    submittedAt: row.submitted_at || row.created_at || new Date().toISOString(),
   };
 }
 
 export async function listBookings(): Promise<BookingSubmissionResult[]> {
   const db = getD1();
+  const cols = await getBookingTableColumns(db);
+  const orderCol = cols.has("submitted_at")
+    ? "submitted_at"
+    : cols.has("created_at")
+    ? "created_at"
+    : "rowid";
+
   const { results } = await db
-    .prepare("SELECT * FROM bookings ORDER BY date ASC, submitted_at DESC")
+    .prepare(`SELECT * FROM bookings ORDER BY date ASC, ${orderCol} DESC`)
     .all<RawBookingRow>();
   return results.map(mapRowToBooking);
 }
@@ -345,70 +396,76 @@ export async function findBookingByRef(
   reference: string
 ): Promise<BookingSubmissionResult | null> {
   const db = getD1();
-  const row = await db
-    .prepare("SELECT * FROM bookings WHERE reference = ? LIMIT 1")
-    .bind(reference)
-    .first<RawBookingRow>();
+  const cols = await getBookingTableColumns(db);
+  const query = cols.has("reference")
+    ? "SELECT * FROM bookings WHERE reference = ? OR id = ? LIMIT 1"
+    : "SELECT * FROM bookings WHERE id = ? LIMIT 1";
+  const stmt = cols.has("reference")
+    ? db.prepare(query).bind(reference, reference)
+    : db.prepare(query).bind(reference);
+  const row = await stmt.first<RawBookingRow>();
   return row ? mapRowToBooking(row) : null;
 }
 
-export function buildInsertBookingStatement(
+function buildInsertBookingStatementWithCols(
   db: D1Database,
+  cols: Set<string>,
   record: BookingSubmissionResult
 ): D1PreparedStatement {
   const additionalStaffText = Array.isArray(record.additionalStaff)
     ? record.additionalStaff.filter(Boolean).join(", ") || null
     : record.additionalStaff || null;
 
+  const candidateValues: Record<string, unknown> = {
+    id: record.id,
+    reference: record.reference,
+    status: record.status,
+    classification: record.classification,
+    requester_name: record.requesterName,
+    requester_email: record.requesterEmail,
+    brand: record.brand,
+    efwd_format: record.efwdFormat || null,
+    booking_type: record.bookingType,
+    booking_details: record.bookingDetails,
+    deliverables: record.deliverables || null,
+    date: record.date,
+    end_date: record.endDate || record.date,
+    time_range: record.timeRange,
+    location_mode: record.locationMode,
+    location_address: record.locationAddress || null,
+    photographer_required: record.photographerRequired ? 1 : 0,
+    additional_staff: additionalStaffText,
+    assigned_staff: JSON.stringify(record.assignedStaff || []),
+    staff_master_url: record.staffMasterUrl || null,
+    frameio_url: record.frameioUrl || null,
+    sharepoint_url: record.sharepointUrl || null,
+    meeting_transcript_url: record.meetingTranscriptUrl || null,
+    meeting_notes: record.meetingNotes || null,
+    notes: record.notes || null,
+    admin_notes: record.adminNotes || null,
+    created_by_email: record.createdByEmail || null,
+    submitted_at: record.submittedAt,
+    created_at: record.submittedAt,
+  };
+
+  const activeEntries = Object.entries(candidateValues).filter(([col]) =>
+    cols.has(col)
+  );
+  const colNames = activeEntries.map(([col]) => col).join(", ");
+  const placeholders = activeEntries.map(() => "?").join(", ");
+  const values = activeEntries.map(([, val]) => val);
+
   return db
-    .prepare(
-      `INSERT INTO bookings (
-        id, reference, status, classification, requester_name, requester_email,
-        brand, efwd_format, booking_type, booking_details, deliverables,
-        date, end_date, time_range, location_mode, location_address,
-        photographer_required, additional_staff, assigned_staff,
-        staff_master_url, frameio_url, sharepoint_url,
-        meeting_transcript_url, meeting_notes, notes, admin_notes,
-        created_by_email, submitted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      record.id,
-      record.reference,
-      record.status,
-      record.classification,
-      record.requesterName,
-      record.requesterEmail,
-      record.brand,
-      record.efwdFormat || null,
-      record.bookingType,
-      record.bookingDetails,
-      record.deliverables || null,
-      record.date,
-      record.endDate || record.date,
-      record.timeRange,
-      record.locationMode,
-      record.locationAddress || null,
-      record.photographerRequired ? 1 : 0,
-      additionalStaffText,
-      JSON.stringify(record.assignedStaff || []),
-      record.staffMasterUrl || null,
-      record.frameioUrl || null,
-      record.sharepointUrl || null,
-      record.meetingTranscriptUrl || null,
-      record.meetingNotes || null,
-      record.notes || null,
-      record.adminNotes || null,
-      record.createdByEmail || null,
-      record.submittedAt
-    );
+    .prepare(`INSERT INTO bookings (${colNames}) VALUES (${placeholders})`)
+    .bind(...values);
 }
 
 export async function insertBooking(
   record: BookingSubmissionResult
 ): Promise<void> {
   const db = getD1();
-  await buildInsertBookingStatement(db, record).run();
+  const cols = await getBookingTableColumns(db);
+  await buildInsertBookingStatementWithCols(db, cols, record).run();
 }
 
 export async function insertBookingsBatch(
@@ -416,7 +473,10 @@ export async function insertBookingsBatch(
 ): Promise<void> {
   if (records.length === 0) return;
   const db = getD1();
-  const statements = records.map((r) => buildInsertBookingStatement(db, r));
+  const cols = await getBookingTableColumns(db);
+  const statements = records.map((r) =>
+    buildInsertBookingStatementWithCols(db, cols, r)
+  );
   for (let i = 0; i < statements.length; i += 50) {
     await db.batch(statements.slice(i, i + 50));
   }
@@ -428,12 +488,26 @@ export async function updateBookingDecision(
   adminNotes?: string
 ): Promise<void> {
   const db = getD1();
-  await db
-    .prepare(
-      "UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) WHERE reference = ?"
-    )
-    .bind(status, adminNotes ?? null, reference)
-    .run();
+  const cols = await getBookingTableColumns(db);
+  const whereClause = cols.has("reference")
+    ? "WHERE reference = ? OR id = ?"
+    : "WHERE id = ?";
+
+  if (cols.has("admin_notes")) {
+    const stmt = db.prepare(
+      `UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) ${whereClause}`
+    );
+    await (cols.has("reference")
+      ? stmt.bind(status, adminNotes ?? null, reference, reference)
+      : stmt.bind(status, adminNotes ?? null, reference)
+    ).run();
+  } else {
+    const stmt = db.prepare(`UPDATE bookings SET status = ? ${whereClause}`);
+    await (cols.has("reference")
+      ? stmt.bind(status, reference, reference)
+      : stmt.bind(status, reference)
+    ).run();
+  }
 }
 
 export async function updateBookingAssignedStaff(
@@ -441,10 +515,17 @@ export async function updateBookingAssignedStaff(
   assignedStaff: AssignedStaffMember[]
 ): Promise<void> {
   const db = getD1();
-  await db
-    .prepare("UPDATE bookings SET assigned_staff = ? WHERE reference = ?")
-    .bind(JSON.stringify(assignedStaff), reference)
-    .run();
+  const cols = await getBookingTableColumns(db);
+  const whereClause = cols.has("reference")
+    ? "WHERE reference = ? OR id = ?"
+    : "WHERE id = ?";
+  const stmt = db.prepare(
+    `UPDATE bookings SET assigned_staff = ? ${whereClause}`
+  );
+  await (cols.has("reference")
+    ? stmt.bind(JSON.stringify(assignedStaff), reference, reference)
+    : stmt.bind(JSON.stringify(assignedStaff), reference)
+  ).run();
 }
 
 export async function updateBookingDeliverableLinks(
@@ -456,16 +537,37 @@ export async function updateBookingDeliverableLinks(
   }
 ): Promise<void> {
   const db = getD1();
+  const cols = await getBookingTableColumns(db);
+  const updates: string[] = [];
+  const values: unknown[] = [];
+
+  if (cols.has("staff_master_url")) {
+    updates.push("staff_master_url = ?");
+    values.push(links.staffMasterUrl);
+  }
+  if (cols.has("frameio_url")) {
+    updates.push("frameio_url = ?");
+    values.push(links.frameioUrl);
+  }
+  if (cols.has("sharepoint_url")) {
+    updates.push("sharepoint_url = ?");
+    values.push(links.sharepointUrl);
+  }
+
+  if (updates.length === 0) return;
+
+  const whereClause = cols.has("reference")
+    ? "WHERE reference = ? OR id = ?"
+    : "WHERE id = ?";
+  if (cols.has("reference")) {
+    values.push(reference, reference);
+  } else {
+    values.push(reference);
+  }
+
   await db
-    .prepare(
-      "UPDATE bookings SET staff_master_url = ?, frameio_url = ?, sharepoint_url = ? WHERE reference = ?"
-    )
-    .bind(
-      links.staffMasterUrl,
-      links.frameioUrl,
-      links.sharepointUrl,
-      reference
-    )
+    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${whereClause}`)
+    .bind(...values)
     .run();
 }
 
@@ -478,16 +580,37 @@ export async function updateBookingDeliverablesAndMeeting(
   }
 ): Promise<void> {
   const db = getD1();
+  const cols = await getBookingTableColumns(db);
+  const updates: string[] = [];
+  const values: unknown[] = [];
+
+  if (cols.has("deliverables")) {
+    updates.push("deliverables = ?");
+    values.push(data.deliverables);
+  }
+  if (cols.has("meeting_transcript_url")) {
+    updates.push("meeting_transcript_url = ?");
+    values.push(data.meetingTranscriptUrl);
+  }
+  if (cols.has("meeting_notes")) {
+    updates.push("meeting_notes = ?");
+    values.push(data.meetingNotes);
+  }
+
+  if (updates.length === 0) return;
+
+  const whereClause = cols.has("reference")
+    ? "WHERE reference = ? OR id = ?"
+    : "WHERE id = ?";
+  if (cols.has("reference")) {
+    values.push(reference, reference);
+  } else {
+    values.push(reference);
+  }
+
   await db
-    .prepare(
-      "UPDATE bookings SET deliverables = ?, meeting_transcript_url = ?, meeting_notes = ? WHERE reference = ?"
-    )
-    .bind(
-      data.deliverables,
-      data.meetingTranscriptUrl,
-      data.meetingNotes,
-      reference
-    )
+    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${whereClause}`)
+    .bind(...values)
     .run();
 }
 
@@ -506,32 +629,38 @@ export async function updateBookingDetailsByUser(
   }
 ): Promise<void> {
   const db = getD1();
+  const cols = await getBookingTableColumns(db);
+
+  const candidateFields: Record<string, unknown> = {
+    status: "Pending",
+    booking_details: updates.bookingDetails,
+    deliverables: updates.deliverables || null,
+    date: updates.date,
+    end_date: updates.endDate,
+    time_range: updates.timeRange,
+    location_mode: updates.locationMode,
+    location_address: updates.locationAddress || null,
+    photographer_required: updates.photographerRequired ? 1 : 0,
+    notes: updates.notes || null,
+  };
+
+  const activeEntries = Object.entries(candidateFields).filter(([col]) =>
+    cols.has(col)
+  );
+  const setSql = activeEntries.map(([col]) => `${col} = ?`).join(", ");
+  const values = activeEntries.map(([, val]) => val);
+
+  const whereClause = cols.has("reference")
+    ? "WHERE reference = ? OR id = ?"
+    : "WHERE id = ?";
+  if (cols.has("reference")) {
+    values.push(reference, reference);
+  } else {
+    values.push(reference);
+  }
+
   await db
-    .prepare(
-      `UPDATE bookings SET
-        status = 'Pending',
-        booking_details = ?,
-        deliverables = ?,
-        date = ?,
-        end_date = ?,
-        time_range = ?,
-        location_mode = ?,
-        location_address = ?,
-        photographer_required = ?,
-        notes = ?
-      WHERE reference = ?`
-    )
-    .bind(
-      updates.bookingDetails,
-      updates.deliverables || null,
-      updates.date,
-      updates.endDate,
-      updates.timeRange,
-      updates.locationMode,
-      updates.locationAddress || null,
-      updates.photographerRequired ? 1 : 0,
-      updates.notes || null,
-      reference
-    )
+    .prepare(`UPDATE bookings SET ${setSql} ${whereClause}`)
+    .bind(...values)
     .run();
 }
