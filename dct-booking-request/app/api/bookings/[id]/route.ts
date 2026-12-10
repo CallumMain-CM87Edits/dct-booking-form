@@ -1,257 +1,170 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
+import { getSessionUserFromRequest } from "@/lib/auth";
 import {
   findBookingByRef,
-  updateBookingDecision,
-  updateBookingDetailsByUser,
   updateBookingAssignedStaff,
+  updateBookingDecision,
   updateBookingDeliverableLinks,
-  updateBookingDeliverablesAndMeeting,
+  updateBookingDetailsByUser,
 } from "@/lib/db";
-import { getSessionUserFromRequest } from "@/lib/auth";
-import { listStaffUsers } from "@/lib/users";
-import { notifyBookingStatusChanged } from "@/lib/email";
+import {
+  sendBookingAmendmentsRequestedEmail,
+  sendBookingApprovedEmail,
+  sendBookingCancelledEmail,
+} from "@/lib/email";
 
 export const runtime = "edge";
 
-function normalizeOptionalUrl(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (!/^https?:\/\/.+/i.test(trimmed)) {
-    throw new Error("URLs must start with http:// or https://");
-  }
-  return trimmed;
-}
-
 export async function GET(
-  request: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getSessionUserFromRequest(request);
+    const user = await getSessionUserFromRequest(req);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = await context.params;
-    const reference = decodeURIComponent(id);
-    const [booking, staffMembers] = await Promise.all([
-      findBookingByRef(reference),
-      listStaffUsers(),
-    ]);
-
+    const booking = await findBookingByRef(decodeURIComponent(id));
     if (!booking) {
-      return NextResponse.json(
-        { error: "Booking reference not found." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    return NextResponse.json(
-      { booking, staffMembers, currentUser: user },
-      { status: 200 }
-    );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Database error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ booking });
+  } catch (err) {
+    console.error("[GET /api/bookings/[id]] Error:", err);
+    return NextResponse.json({ error: "Failed to fetch booking" }, { status: 500 });
   }
 }
 
 export async function PATCH(
-  request: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getSessionUserFromRequest(request);
+    const user = await getSessionUserFromRequest(req);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = await context.params;
-    const reference = decodeURIComponent(id);
-    const body = await request.json();
-
-    const existing = await findBookingByRef(reference);
+    const ref = decodeURIComponent(id);
+    const existing = await findBookingByRef(ref);
     if (!existing) {
-      return NextResponse.json(
-        { error: "Booking reference not found." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    // Update SharePoint Staff Master, Frame.io, and SharePoint asset links
-    if (body.action === "UPDATE_LINKS") {
-      try {
-        const staffMasterUrl = normalizeOptionalUrl(body.staffMasterUrl);
-        const frameioUrl = normalizeOptionalUrl(body.frameioUrl);
-        const sharepointUrl = normalizeOptionalUrl(body.sharepointUrl);
-        await updateBookingDeliverableLinks(reference, {
-          staffMasterUrl,
-          frameioUrl,
-          sharepointUrl,
-        });
-        return NextResponse.json(
-          { reference, staffMasterUrl, frameioUrl, sharepointUrl },
-          { status: 200 }
-        );
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Invalid URL format.";
-        return NextResponse.json({ error: msg }, { status: 400 });
-      }
-    }
+    const body = (await req.json()) as Record<string, unknown>;
+    const action = String(body.action ?? "").toUpperCase();
 
-    // Update Deliverables, Meeting Transcript URL, and Meeting Notes
-    if (
-      body.action === "UPDATE_DELIVERABLES_AND_MEETING" ||
-      body.action === "APPEND_MEETING_NOTES"
-    ) {
-      try {
-        const deliverables =
-          typeof body.deliverables === "string"
-            ? body.deliverables.trim() || null
-            : existing.deliverables || null;
-
-        const meetingTranscriptUrl =
-          body.meetingTranscriptUrl !== undefined
-            ? normalizeOptionalUrl(body.meetingTranscriptUrl)
-            : existing.meetingTranscriptUrl || null;
-
-        let meetingNotes: string | null = existing.meetingNotes || null;
-        if (body.action === "APPEND_MEETING_NOTES") {
-          const addition =
-            typeof body.meetingNotes === "string" ? body.meetingNotes.trim() : "";
-          if (addition) {
-            meetingNotes = meetingNotes
-              ? `${meetingNotes}\n\n---\n${addition}`
-              : addition;
-          }
-        } else if (typeof body.meetingNotes === "string") {
-          meetingNotes = body.meetingNotes.trim() || null;
-        }
-
-        await updateBookingDeliverablesAndMeeting(reference, {
-          deliverables,
-          meetingTranscriptUrl,
-          meetingNotes,
-        });
-
-        return NextResponse.json(
-          {
-            reference,
-            deliverables,
-            meetingTranscriptUrl,
-            meetingNotes,
-          },
-          { status: 200 }
-        );
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Invalid input.";
-        return NextResponse.json({ error: msg }, { status: 400 });
-      }
-    }
-
-    // Staff assignment action (ADMIN or AV_STAFF only)
-    if (body.action === "ASSIGN_STAFF") {
+    // 1. Admin / AV Staff Decision Actions
+    if (action === "DECISION" || body.status) {
       if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
-        return NextResponse.json(
-          { error: "Only Admins and AV Staff can assign production crew." },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+
+      const nextStatus = String(body.status ?? "").trim();
+      const decisionNotes =
+        body.decisionNotes !== undefined ? String(body.decisionNotes).trim() : existing.decisionNotes ?? null;
+
+      if (!nextStatus) {
+        return NextResponse.json({ error: "Status is required" }, { status: 400 });
+      }
+
+      const wasPreviouslyApproved = existing.status.toLowerCase() === "approved";
+      const updated = await updateBookingDecision(ref, nextStatus, decisionNotes);
+      if (!updated) {
+        return NextResponse.json({ error: "Failed to update booking status" }, { status: 500 });
+      }
+
+      const emailPayload = {
+        reference: updated.reference,
+        projectTitle: updated.projectTitle,
+        brand: updated.brand,
+        projectType: updated.projectType,
+        date: updated.date,
+        endDate: updated.endDate,
+        timeRange: updated.timeRange,
+        location: updated.location,
+        isOnline: updated.isOnline,
+        photographerRequired: updated.photographerRequired,
+        bookingDetails: updated.bookingDetails,
+        requesterName: updated.requesterName,
+        requesterEmail: updated.requesterEmail,
+        decisionNotes: updated.decisionNotes,
+      };
+
+      const normalized = nextStatus.toLowerCase();
+      if (normalized === "approved") {
+        await sendBookingApprovedEmail(emailPayload);
+      } else if (normalized.includes("amend")) {
+        await sendBookingAmendmentsRequestedEmail(emailPayload);
+      } else if (normalized === "rejected" || normalized === "cancelled") {
+        await sendBookingCancelledEmail(emailPayload, wasPreviouslyApproved);
+      }
+
+      return NextResponse.json({ booking: updated });
+    }
+
+    // 2. Crew Assignment
+    if (action === "ASSIGN_STAFF" || Array.isArray(body.assignedStaff)) {
+      if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
       const assignedStaff = Array.isArray(body.assignedStaff)
-        ? body.assignedStaff
+        ? body.assignedStaff.map((s) => String(s).trim()).filter(Boolean)
         : [];
-      await updateBookingAssignedStaff(reference, assignedStaff);
-      return NextResponse.json({ reference, assignedStaff }, { status: 200 });
+      const updated = await updateBookingAssignedStaff(ref, assignedStaff);
+      return NextResponse.json({ booking: updated });
     }
 
-    // Tier 3 (BOOKING) self-amendment flow
-    if (body.action === "RESUBMIT_AMENDMENT") {
-      const ownerEmail = (
-        existing.createdByEmail || existing.requesterEmail
-      ).toLowerCase();
-      if (ownerEmail !== user.email.toLowerCase()) {
-        return NextResponse.json(
-          { error: "You can only amend bookings that you created." },
-          { status: 403 }
-        );
-      }
-      if (existing.status !== "Amended") {
-        return NextResponse.json(
-          {
-            error:
-              "This booking is not currently marked as requiring amendments.",
-          },
-          { status: 400 }
-        );
+    // 3. Deliverable & Meeting Links
+    if (
+      action === "UPDATE_LINKS" ||
+      body.frameioUrl !== undefined ||
+      body.finalVideoUrl !== undefined ||
+      body.meetingLink !== undefined
+    ) {
+      if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
-      const nextDate = body.date || existing.date;
-      const nextEndDate = body.endDate || existing.endDate || nextDate;
-
-      await updateBookingDetailsByUser(reference, {
-        bookingDetails: body.bookingDetails ?? existing.bookingDetails,
-        deliverables: body.deliverables ?? existing.deliverables,
-        date: nextDate,
-        endDate: nextEndDate,
-        timeRange: body.timeRange ?? existing.timeRange,
-        locationMode: body.locationMode ?? existing.locationMode,
-        locationAddress: body.locationAddress ?? existing.locationAddress,
-        photographerRequired:
-          typeof body.photographerRequired === "boolean"
-            ? body.photographerRequired
-            : existing.photographerRequired,
-        notes: body.notes ?? existing.notes,
+      const updated = await updateBookingDeliverableLinks(ref, {
+        frameioUrl: body.frameioUrl !== undefined ? String(body.frameioUrl).trim() : undefined,
+        finalVideoUrl:
+          body.finalVideoUrl !== undefined ? String(body.finalVideoUrl).trim() : undefined,
+        meetingLink: body.meetingLink !== undefined ? String(body.meetingLink).trim() : undefined,
       });
-
-      return NextResponse.json(
-        { reference, status: "Pending" },
-        { status: 200 }
-      );
+      return NextResponse.json({ booking: updated });
     }
 
-    // Tier 1 (ADMIN) and Tier 2 (AV_STAFF) workflow status decision
-    if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
-      return NextResponse.json(
-        {
-          error:
-            "Insufficient permissions. Only Admin or AV Staff can approve, reject, or request amendments.",
-        },
-        { status: 403 }
-      );
+    // 4. Requester Editing & Resubmitting Booking Details
+    const isOwner = existing.requesterEmail.toLowerCase() === user.email.toLowerCase();
+    const isPrivileged = user.role === "ADMIN" || user.role === "AV_STAFF";
+    if (!isOwner && !isPrivileged) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const status = body.status as BookingStatus;
-    const adminNotes =
-      typeof body.adminNotes === "string" ? body.adminNotes.trim() : undefined;
-
-    if (!status || !BOOKING_STATUSES.includes(status)) {
-      return NextResponse.json(
-        { error: "Invalid booking status." },
-        { status: 400 }
-      );
-    }
-
-    const previousStatus = existing.status;
-    await updateBookingDecision(reference, status, adminNotes);
-
-    await notifyBookingStatusChanged({
-      booking: existing,
-      previousStatus,
-      newStatus: status,
-      adminNotes,
-      origin: request.nextUrl.origin,
+    const updated = await updateBookingDetailsByUser(ref, {
+      projectTitle: body.projectTitle !== undefined ? String(body.projectTitle).trim() : undefined,
+      brand: body.brand !== undefined ? String(body.brand).trim() : undefined,
+      projectType: body.projectType !== undefined ? String(body.projectType).trim() : undefined,
+      date: body.date !== undefined ? String(body.date).trim() : undefined,
+      endDate: body.endDate !== undefined ? (body.endDate ? String(body.endDate).trim() : null) : undefined,
+      timeRange: body.timeRange !== undefined ? String(body.timeRange).trim() : undefined,
+      location: body.location !== undefined ? String(body.location).trim() : undefined,
+      isOnline: body.isOnline !== undefined ? Boolean(body.isOnline) : undefined,
+      photographerRequired:
+        body.photographerRequired !== undefined ? Boolean(body.photographerRequired) : undefined,
+      bookingDetails:
+        body.bookingDetails !== undefined ? String(body.bookingDetails).trim() : undefined,
     });
 
-    return NextResponse.json(
-      { reference, status, adminNotes },
-      { status: 200 }
-    );
-  } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Failed to update booking record.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ booking: updated });
+  } catch (err) {
+    console.error("[PATCH /api/bookings/[id]] Error:", err);
+    return NextResponse.json({ error: "Failed to update booking" }, { status: 500 });
   }
 }
