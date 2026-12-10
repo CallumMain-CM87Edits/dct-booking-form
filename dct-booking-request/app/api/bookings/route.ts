@@ -73,6 +73,10 @@ export async function POST(request: NextRequest) {
         ? `${data.efwdFormat} — ${data.bookingType}`
         : data.bookingType;
 
+    const normalizedAdditionalStaff = Array.isArray(data.additionalStaff)
+      ? data.additionalStaff.filter(Boolean).join(", ") || undefined
+      : data.additionalStaff?.trim() || undefined;
+
     const record: BookingSubmissionResult = {
       id: crypto.randomUUID(),
       reference,
@@ -94,7 +98,7 @@ export async function POST(request: NextRequest) {
           ? data.locationAddress
           : undefined,
       photographerRequired: data.photographerRequired,
-      additionalStaff: data.additionalStaff,
+      additionalStaff: normalizedAdditionalStaff,
       assignedStaff: [],
       staffMasterUrl: data.staffMasterUrl?.trim() || undefined,
       meetingTranscriptUrl: data.meetingTranscriptUrl?.trim() || undefined,
