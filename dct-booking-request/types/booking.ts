@@ -81,7 +81,9 @@ export const bookingFormSchema = z
     locationMode: z.enum(LOCATION_MODES),
     locationAddress: z.string().trim().optional(),
     photographerRequired: z.boolean().default(false),
-    additionalStaff: z.string().trim().optional(),
+    additionalStaff: z
+      .union([z.array(z.string()), z.string().trim()])
+      .optional(),
     staffMasterUrl: optionalUrlSchema,
     meetingTranscriptUrl: optionalUrlSchema,
     meetingNotes: z.string().trim().optional(),
@@ -127,7 +129,7 @@ export interface BookingSubmissionResult {
   locationMode: LocationMode;
   locationAddress?: string;
   photographerRequired: boolean;
-  additionalStaff?: string;
+  additionalStaff?: string[] | string;
   assignedStaff: AssignedStaffMember[];
   staffMasterUrl?: string;
   frameioUrl?: string;
