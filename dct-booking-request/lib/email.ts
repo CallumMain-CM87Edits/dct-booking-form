@@ -1,28 +1,81 @@
 import { getRequestContext } from "@cloudflare/next-on-pages";
-import { BookingSubmissionResult, BookingStatus } from "@/types/booking";
-import { listAdminEmails, findPhotographerEmailByName } from "./users";
-import { buildBookingIcs } from "./ics";
+import { buildBookingIcs } from "@/lib/ics";
+import { findPhotographerEmailByName, listAdminEmails } from "@/lib/db";
 
-interface EmailEnv {
-  RESEND_API_KEY?: string;
-  RESEND_FROM_EMAIL?: string;
-  TEAM_CALENDAR_EMAIL?: string;
-  EMAIL_TEST_OVERRIDE?: string;
-  APP_BASE_URL?: string;
+export interface EmailBookingPayload {
+  reference: string;
+  projectTitle: string;
+  brand: string;
+  projectType: string;
+  date: string;
+  endDate?: string | null;
+  timeRange: string;
+  location: string;
+  isOnline?: boolean;
+  photographerRequired: boolean;
+  bookingDetails: string;
+  requesterName: string;
+  requesterEmail: string;
+  decisionNotes?: string | null;
 }
 
-function getEmailEnv(): EmailEnv {
+interface ResendAttachment {
+  filename: string;
+  content: string;
+  content_type?: string;
+}
+
+interface SendEmailOptions {
+  to: string[];
+  replyTo?: string[];
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: ResendAttachment[];
+}
+
+interface MailRuntimeConfig {
+  apiKey: string | null;
+  fromEmail: string;
+  teamCalendarEmail: string | null;
+  appBaseUrl: string;
+  testOverrideEmail: string | null;
+}
+
+function getMailConfig(): MailRuntimeConfig {
+  let env: Record<string, unknown> = {};
   try {
-    const ctx = getRequestContext();
-    return (ctx.env as EmailEnv) || {};
+    env = getRequestContext().env as Record<string, unknown>;
   } catch {
-    return {};
+    env = process.env as Record<string, unknown>;
   }
+
+  const read = (key: string): string | null => {
+    const val = env[key] ?? process.env[key];
+    return typeof val === "string" && val.trim() ? val.trim() : null;
+  };
+
+  return {
+    apiKey: read("RESEND_API_KEY"),
+    fromEmail: read("RESEND_FROM_EMAIL") || "Energy Video Bookings <bookings@evbooking.link>",
+    teamCalendarEmail: read("TEAM_CALENDAR_EMAIL"),
+    appBaseUrl: (read("APP_BASE_URL") || "https://evbooking.link").replace(/\/+$/, ""),
+    testOverrideEmail: read("EMAIL_TEST_OVERRIDE"),
+  };
 }
 
-function extractBareAddress(fromHeader: string): string {
+function extractBareEmail(fromHeader: string): string {
   const match = fromHeader.match(/<([^>]+)>/);
   return (match ? match[1] : fromHeader).trim();
+}
+
+function toBase64Utf8(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
 }
 
 function escapeHtml(str: string): string {
@@ -33,245 +86,200 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function toBase64Utf8(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+function formatDateSpan(date: string, endDate?: string | null): string {
+  if (endDate && endDate.trim() && endDate.trim() !== date.trim()) {
+    return `${date} to ${endDate}`;
   }
-  return btoa(binary);
+  return date;
 }
 
-function dedupeEmails(list: (string | null | undefined)[]): string[] {
-  return Array.from(
-    new Set(
-      list
-        .map((e) => (e || "").trim().toLowerCase())
-        .filter((e) => Boolean(e) && e.includes("@"))
-    )
-  );
-}
-
-function applyTestOverride(
-  intendedRecipients: string[],
-  env: EmailEnv
-): { effectiveTo: string[]; testBanner: string | null } {
-  const overrideRaw = env.EMAIL_TEST_OVERRIDE?.trim();
-  if (!overrideRaw) {
-    return { effectiveTo: intendedRecipients, testBanner: null };
-  }
-
-  const overrideList = dedupeEmails(overrideRaw.split(","));
-  if (overrideList.length === 0) {
-    return { effectiveTo: intendedRecipients, testBanner: null };
-  }
-
-  return {
-    effectiveTo: overrideList,
-    testBanner: `TEST MODE OVERRIDE — Intended live recipients: ${intendedRecipients.join(", ")}`,
-  };
-}
-
-interface ResendAttachment {
-  filename: string;
-  content: string;
-  content_type?: string;
-}
-
-async function sendResendEmail(params: {
-  to: string[];
-  replyTo?: string[];
-  subject: string;
-  html: string;
-  text: string;
-  attachments?: ResendAttachment[];
-}): Promise<void> {
-  const env = getEmailEnv();
-  const apiKey = env.RESEND_API_KEY?.trim();
-  const from =
-    env.RESEND_FROM_EMAIL?.trim() ||
-    "Energy Video Bookings <bookings@evbooking.link>";
-
-  const intendedRecipients = dedupeEmails(params.to);
-  if (!apiKey || intendedRecipients.length === 0) {
+async function sendResendEmail(options: SendEmailOptions): Promise<void> {
+  const config = getMailConfig();
+  if (!config.apiKey) {
+    console.warn("[email] RESEND_API_KEY is not configured; skipping email:", options.subject);
     return;
   }
 
-  const { effectiveTo, testBanner } = applyTestOverride(intendedRecipients, env);
-  const replyToRecipients = testBanner
-    ? effectiveTo
-    : dedupeEmails(params.replyTo || []);
+  const intendedTo = Array.from(
+    new Set(options.to.map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@")))
+  );
+  if (intendedTo.length === 0) return;
 
-  const finalSubject = testBanner ? `[TEST] ${params.subject}` : params.subject;
+  const intendedReplyTo = Array.from(
+    new Set((options.replyTo ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@")))
+  );
 
-  const finalHtml = testBanner
-    ? `<div style="max-width:600px;margin:0 auto 12px;padding:10px 14px;background:#fff8c5;border:1px solid #d4a72c;border-radius:6px;font-family:sans-serif;font-size:12px;color:#4d3800;"><strong>${escapeHtml(testBanner)}</strong></div>${params.html}`
-    : params.html;
+  let finalTo = intendedTo;
+  let finalReplyTo = intendedReplyTo;
+  let finalSubject = options.subject;
+  let finalHtml = options.html;
+  let finalText = options.text;
 
-  const finalText = testBanner ? `${testBanner}\n\n${params.text}` : params.text;
+  if (config.testOverrideEmail) {
+    const testAddr = config.testOverrideEmail.toLowerCase();
+    finalTo = [testAddr];
+    finalReplyTo = intendedReplyTo.length > 0 ? [testAddr] : [];
+    finalSubject = `[TEST] ${options.subject}`;
 
-  try {
-    const payload: Record<string, unknown> = {
-      from,
-      to: effectiveTo,
+    const bannerHtml = `
+      <div style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;padding:12px 14px;border-radius:6px;margin-bottom:16px;font-size:13px;">
+        <strong>TEST MODE OVERRIDE ACTIVE</strong><br/>
+        Routed exclusively to <code>${escapeHtml(testAddr)}</code>.<br/>
+        <strong>Intended Live Recipients:</strong> ${escapeHtml(intendedTo.join(", "))}<br/>
+        ${intendedReplyTo.length > 0 ? `<strong>Intended Reply-To:</strong> ${escapeHtml(intendedReplyTo.join(", "))}` : ""}
+      </div>
+    `;
+    finalHtml = finalHtml.replace("<!--TEST_BANNER-->", bannerHtml);
+    finalText =
+      `[TEST MODE OVERRIDE: Intended To: ${intendedTo.join(", ")}]\n\n` + finalText;
+  } else {
+    finalHtml = finalHtml.replace("<!--TEST_BANNER-->", "");
+  }
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.fromEmail,
+      to: finalTo,
+      ...(finalReplyTo.length > 0 ? { reply_to: finalReplyTo } : {}),
       subject: finalSubject,
       html: finalHtml,
       text: finalText,
-    };
+      ...(options.attachments && options.attachments.length > 0
+        ? { attachments: options.attachments }
+        : {}),
+    }),
+  });
 
-    if (replyToRecipients.length > 0) {
-      payload.reply_to = replyToRecipients;
-    }
-
-    if (params.attachments && params.attachments.length > 0) {
-      payload.attachments = params.attachments;
-    }
-
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errBody = await res.text();
-      console.error("Resend email delivery failed:", res.status, errBody);
-    }
-  } catch (err) {
-    console.error("Resend network error:", err);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error(`[email] Resend API error (${res.status}):`, errText);
   }
 }
 
-function resolveBookingUrl(reference: string, fallbackOrigin?: string): string {
-  const env = getEmailEnv();
-  const base = (
-    env.APP_BASE_URL ||
-    fallbackOrigin ||
-    "https://evbooking.link"
-  ).replace(/\/+$/, "");
-  return `${base}/bookings/${encodeURIComponent(reference)}`;
-}
+function renderEmailShell(params: {
+  badgeText: string;
+  badgeColor: string;
+  heading: string;
+  intro: string;
+  booking: EmailBookingPayload;
+  ctaLabel: string;
+  ctaUrl: string;
+  notesHeading?: string;
+}): string {
+  const { booking } = params;
+  const dateDisplay = formatDateSpan(booking.date, booking.endDate);
+  const locationDisplay = booking.isOnline
+    ? `Online / Remote (${booking.location || "Microsoft Teams"})`
+    : booking.location || "TBC";
 
-function buildBookingSummaryHtml(
-  booking: BookingSubmissionResult,
-  bookingUrl: string,
-  bannerTitle: string,
-  bannerSub: string
-): string {
-  const isMultiDay = booking.endDate && booking.endDate !== booking.date;
-  const dateLabel = isMultiDay
-    ? `${booking.date} to ${booking.endDate}`
-    : booking.date;
-  const locationLabel =
-    booking.locationMode === "Online Only"
-      ? "Online Only"
-      : booking.locationAddress || "Physical Location";
-
-  return `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1b1f24; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden;">
-      <div style="background-color: #005a9e; color: #ffffff; padding: 18px 24px;">
-        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.9;">Energy Video Production System</div>
-        <h1 style="margin: 4px 0 0; font-size: 20px;">${escapeHtml(bannerTitle)}</h1>
-        <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95;">${escapeHtml(bannerSub)}</p>
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+    <div style="background:#0f172a;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;font-weight:700;">
+        Energy Video Production System
       </div>
-      <div style="padding: 20px 24px; background-color: #ffffff;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
-          <tr>
-            <td style="padding: 6px 0; color: #525c68; width: 150px;"><strong>Reference:</strong></td>
-            <td style="padding: 6px 0; font-family: monospace; font-weight: 700;">${escapeHtml(booking.reference)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Brand &amp; Scope:</strong></td>
-            <td style="padding: 6px 0;">${escapeHtml(booking.brand)} (${escapeHtml(booking.classification)})</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Booking Type:</strong></td>
-            <td style="padding: 6px 0;">${escapeHtml(booking.bookingType)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Schedule:</strong></td>
-            <td style="padding: 6px 0;">${escapeHtml(dateLabel)} (${escapeHtml(booking.timeRange)})</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Location:</strong></td>
-            <td style="padding: 6px 0;">${escapeHtml(locationLabel)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Photographer:</strong></td>
-            <td style="padding: 6px 0;">${booking.photographerRequired ? "Yes (Eve Conroy notified)" : "Not required"}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #525c68;"><strong>Requester:</strong></td>
-            <td style="padding: 6px 0;">${escapeHtml(booking.requesterName)} (${escapeHtml(booking.requesterEmail)})</td>
-          </tr>
-        </table>
-
-        <div style="background-color: #f5f6f8; border: 1px solid #d0d7de; border-radius: 6px; padding: 12px; font-size: 13px; margin-bottom: 14px;">
-          <div style="font-weight: 600; margin-bottom: 4px; color: #525c68;">Booking Details</div>
-          <div style="white-space: pre-wrap;">${escapeHtml(booking.bookingDetails)}</div>
-        </div>
-
-        ${
-          booking.deliverables
-            ? `<div style="background-color: #f5f6f8; border: 1px solid #d0d7de; border-radius: 6px; padding: 12px; font-size: 13px; margin-bottom: 14px;">
-                <div style="font-weight: 600; margin-bottom: 4px; color: #525c68;">Expected Deliverables</div>
-                <div style="white-space: pre-wrap;">${escapeHtml(booking.deliverables)}</div>
-              </div>`
-            : ""
-        }
-
-        ${
-          booking.adminNotes
-            ? `<div style="background-color: #e6f2fb; border: 1px solid #005a9e; border-radius: 6px; padding: 12px; font-size: 13px; margin-bottom: 16px;">
-                <strong>Production Team Note:</strong> ${escapeHtml(booking.adminNotes)}
-              </div>`
-            : ""
-        }
-
-        <a href="${escapeHtml(bookingUrl)}" style="display: inline-block; padding: 10px 18px; background-color: #005a9e; color: #ffffff; text-decoration: none; border-radius: 4px; font-weight: 600; font-size: 14px;">
-          Open Booking Record &rarr;
-        </a>
+      <div style="font-size:18px;font-weight:700;margin-top:4px;">
+        ${escapeHtml(params.heading)}
       </div>
     </div>
-  `;
+    <div style="padding:24px;">
+      <!--TEST_BANNER-->
+      <div style="display:inline-block;background:${params.badgeColor};color:#ffffff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:14px;">
+        ${escapeHtml(params.badgeText)}
+      </div>
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#374151;">
+        ${escapeHtml(params.intro)}
+      </p>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;width:36%;">Reference</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:700;">${escapeHtml(booking.reference)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Project Title</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(booking.projectTitle)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Brand &amp; Type</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(booking.brand)} &bull; ${escapeHtml(booking.projectType)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Date &amp; Time</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(dateDisplay)} (${escapeHtml(booking.timeRange)})</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Location</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(locationDisplay)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Photographer</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${booking.photographerRequired ? "Yes (Eve Conroy)" : "No"}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#4b5563;">Requester</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">${escapeHtml(booking.requesterName)} (${escapeHtml(booking.requesterEmail)})</td>
+        </tr>
+      </table>
+
+      ${
+        booking.decisionNotes
+          ? `<div style="background:#f8fafc;border-left:4px solid #0284c7;padding:12px 14px;margin-bottom:18px;font-size:13px;">
+              <strong>${escapeHtml(params.notesHeading || "Production Notes")}:</strong><br/>
+              <span style="white-space:pre-wrap;color:#334155;">${escapeHtml(booking.decisionNotes)}</span>
+            </div>`
+          : ""
+      }
+
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:12px 14px;margin-bottom:20px;font-size:13px;">
+        <div style="font-weight:600;color:#4b5563;margin-bottom:4px;">Booking Details / Brief</div>
+        <div style="white-space:pre-wrap;color:#1f2937;">${escapeHtml(booking.bookingDetails)}</div>
+      </div>
+
+      <a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;background:#0284c7;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:6px;">
+        ${escapeHtml(params.ctaLabel)}
+      </a>
+    </div>
+  </div>
+</body>
+</html>`;
 }
 
-/**
- * Triggered on POST /api/bookings:
- * Sends submission alert to all ADMIN users, plus Eve Conroy if photographerRequired is true.
- * Reply-To is set to all ADMIN users.
- */
-export async function notifyBookingSubmitted(
-  booking: BookingSubmissionResult,
-  origin?: string
-): Promise<void> {
+export async function sendBookingSubmittedEmail(booking: EmailBookingPayload): Promise<void> {
+  const config = getMailConfig();
   const adminEmails = await listAdminEmails();
-  const eveEmail = booking.photographerRequired
-    ? await findPhotographerEmailByName("Eve Conroy")
-    : null;
+  const recipients = [...adminEmails];
 
-  const recipients = dedupeEmails([...adminEmails, eveEmail]);
-  if (recipients.length === 0) return;
+  if (booking.photographerRequired) {
+    const eveEmail = await findPhotographerEmailByName("Eve Conroy");
+    if (eveEmail) recipients.push(eveEmail);
+  }
 
-  const bookingUrl = resolveBookingUrl(booking.reference, origin);
-  const subject = `[New Booking] ${booking.reference} — ${booking.brand} (${booking.date})`;
+  const bookingUrl = `${config.appBaseUrl}/bookings/${encodeURIComponent(booking.reference)}`;
+  const queueUrl = `${config.appBaseUrl}/admin`;
 
-  const html = buildBookingSummaryHtml(
+  const html = renderEmailShell({
+    badgeText: "New Booking Request",
+    badgeColor: "#d97706",
+    heading: `[${booking.brand}] ${booking.projectTitle}`,
+    intro: `${booking.requesterName} submitted a new production booking request awaiting review.`,
     booking,
-    bookingUrl,
-    `New Booking Request: ${booking.reference}`,
-    `Submitted by ${booking.requesterName} for ${booking.brand}.`
-  );
+    ctaLabel: "Review in Booking Queue",
+    ctaUrl: queueUrl,
+  });
 
   const text = [
-    `New Energy Video Booking Request: ${booking.reference}`,
-    `Requester: ${booking.requesterName} (${booking.requesterEmail})`,
-    `Brand: ${booking.brand} (${booking.classification})`,
-    `Type: ${booking.bookingType}`,
-    `Date: ${booking.date}${booking.endDate && booking.endDate !== booking.date ? ` to ${booking.endDate}` : ""} (${booking.timeRange})`,
+    `New Booking Request: ${booking.projectTitle} (${booking.reference})`,
+    `Brand: ${booking.brand} | Type: ${booking.projectType}`,
+    `Date: ${formatDateSpan(booking.date, booking.endDate)} (${booking.timeRange})`,
+    `Location: ${booking.location}`,
+    `Requester: ${booking.requesterName} <${booking.requesterEmail}>`,
     `Photographer Required: ${booking.photographerRequired ? "Yes" : "No"}`,
     `Details: ${booking.bookingDetails}`,
     `View Booking: ${bookingUrl}`,
@@ -279,194 +287,207 @@ export async function notifyBookingSubmitted(
 
   await sendResendEmail({
     to: recipients,
-    replyTo: adminEmails,
-    subject,
+    replyTo: [booking.requesterEmail],
+    subject: `[New Booking] ${booking.brand}: ${booking.projectTitle} (${booking.reference})`,
     html,
     text,
   });
 }
 
-/**
- * Triggered on PATCH /api/bookings/[id] status updates:
- * - Approved: sends confirmation + .ics calendar invite to all ADMINs, encrypted TEAM_CALENDAR_EMAIL,
- *   Eve Conroy (if photographerRequired), and the submitter.
- * - Amended / Rejected: notifies submitter (and attaches .ics METHOD:CANCEL if cancelling a previously Approved shoot).
- * All outgoing emails set Reply-To to all ADMIN users.
- */
-export async function notifyBookingStatusChanged(params: {
-  booking: BookingSubmissionResult;
-  previousStatus: BookingStatus;
-  newStatus: BookingStatus;
-  adminNotes?: string;
-  origin?: string;
-}): Promise<void> {
-  const { booking, previousStatus, newStatus, adminNotes, origin } = params;
-  const updatedBooking: BookingSubmissionResult = {
-    ...booking,
-    status: newStatus,
-    adminNotes: adminNotes ?? booking.adminNotes,
-  };
-
-  const bookingUrl = resolveBookingUrl(booking.reference, origin);
-  const env = getEmailEnv();
-  const organizerEmail = extractBareAddress(
-    env.RESEND_FROM_EMAIL?.trim() || "bookings@evbooking.link"
-  );
-
+export async function sendBookingApprovedEmail(booking: EmailBookingPayload): Promise<void> {
+  const config = getMailConfig();
   const adminEmails = await listAdminEmails();
-  const submitterEmails = dedupeEmails([
-    booking.requesterEmail,
-    booking.createdByEmail,
-  ]);
+  const recipients = [booking.requesterEmail, ...adminEmails];
 
-  if (newStatus === "Approved") {
-    const eveEmail = booking.photographerRequired
-      ? await findPhotographerEmailByName("Eve Conroy")
-      : null;
-
-    const allInvitees = dedupeEmails([
-      ...adminEmails,
-      env.TEAM_CALENDAR_EMAIL,
-      eveEmail,
-      ...submitterEmails,
-    ]);
-
-    if (allInvitees.length === 0) return;
-
-    const { effectiveTo } = applyTestOverride(allInvitees, env);
-
-    const icsContent = buildBookingIcs({
-      booking: updatedBooking,
-      method: "REQUEST",
-      organizerEmail,
-      attendees: effectiveTo,
-      bookingUrl,
-    });
-
-    const subject = `[Approved & Calendar Invite] ${booking.reference} — ${booking.brand} (${booking.date})`;
-    const html = buildBookingSummaryHtml(
-      updatedBooking,
-      bookingUrl,
-      `Booking Approved: ${booking.reference}`,
-      "Your production booking has been approved. A calendar invite (.ics) is attached to this email."
-    );
-    const text = [
-      `Booking Approved: ${booking.reference}`,
-      `Brand: ${booking.brand} — ${booking.bookingType}`,
-      `Schedule: ${booking.date}${booking.endDate && booking.endDate !== booking.date ? ` to ${booking.endDate}` : ""} (${booking.timeRange})`,
-      adminNotes ? `Production Note: ${adminNotes}` : "",
-      `View Booking: ${bookingUrl}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    await sendResendEmail({
-      to: allInvitees,
-      replyTo: adminEmails,
-      subject,
-      html,
-      text,
-      attachments: [
-        {
-          filename: `${booking.reference}.ics`,
-          content: toBase64Utf8(icsContent),
-          content_type: "text/calendar; method=REQUEST",
-        },
-      ],
-    });
-    return;
+  if (config.teamCalendarEmail) {
+    recipients.push(config.teamCalendarEmail);
+  }
+  if (booking.photographerRequired) {
+    const eveEmail = await findPhotographerEmailByName("Eve Conroy");
+    if (eveEmail) recipients.push(eveEmail);
   }
 
-  if (newStatus === "Amended") {
-    if (submitterEmails.length === 0) return;
+  const bookingUrl = `${config.appBaseUrl}/bookings/${encodeURIComponent(booking.reference)}`;
+  const organizerEmail = extractBareEmail(config.fromEmail);
+  const effectiveAttendees = config.testOverrideEmail
+    ? [config.testOverrideEmail]
+    : recipients;
 
-    const subject = `[Amendments Requested] ${booking.reference} — ${booking.brand}`;
-    const html = buildBookingSummaryHtml(
-      updatedBooking,
-      bookingUrl,
-      `Amendments Requested: ${booking.reference}`,
-      "The production team has requested updates to your booking before approval."
-    );
-    const text = [
-      `Amendments Requested for Booking ${booking.reference}`,
-      adminNotes ? `Production Team Note: ${adminNotes}` : "",
-      `Please review and resubmit your booking here: ${bookingUrl}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+  const icsContent = buildBookingIcs({
+    reference: booking.reference,
+    projectTitle: booking.projectTitle,
+    brand: booking.brand,
+    projectType: booking.projectType,
+    date: booking.date,
+    endDate: booking.endDate,
+    timeRange: booking.timeRange,
+    location: booking.location,
+    isOnline: booking.isOnline,
+    photographerRequired: booking.photographerRequired,
+    bookingDetails: booking.bookingDetails,
+    requesterName: booking.requesterName,
+    requesterEmail: booking.requesterEmail,
+    organizerEmail,
+    attendeeEmails: effectiveAttendees,
+    method: "REQUEST",
+    sequence: 0,
+  });
 
-    await sendResendEmail({
-      to: submitterEmails,
-      replyTo: adminEmails,
-      subject,
-      html,
-      text,
-    });
-    return;
-  }
+  const html = renderEmailShell({
+    badgeText: "Approved & Scheduled",
+    badgeColor: "#15803d",
+    heading: `[${booking.brand}] ${booking.projectTitle}`,
+    intro:
+      "Your video production booking has been approved. A calendar invite (.ics) is attached to add this shoot directly to your Outlook or Teams calendar.",
+    booking,
+    ctaLabel: "View Booking Details",
+    ctaUrl: bookingUrl,
+    notesHeading: "Approval Notes",
+  });
 
-  if (newStatus === "Rejected") {
-    const wasPreviouslyApproved = previousStatus === "Approved";
-    let recipients = submitterEmails;
-    let attachments: ResendAttachment[] | undefined;
+  const text = [
+    `Booking Approved: ${booking.projectTitle} (${booking.reference})`,
+    `Brand: ${booking.brand} | Type: ${booking.projectType}`,
+    `Date: ${formatDateSpan(booking.date, booking.endDate)} (${booking.timeRange})`,
+    `Location: ${booking.location}`,
+    booking.decisionNotes ? `Approval Notes: ${booking.decisionNotes}` : "",
+    `View Booking: ${bookingUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-    if (wasPreviouslyApproved) {
-      const eveEmail = booking.photographerRequired
-        ? await findPhotographerEmailByName("Eve Conroy")
-        : null;
+  await sendResendEmail({
+    to: recipients,
+    replyTo: adminEmails,
+    subject: `[Approved & Calendar Invite] ${booking.brand}: ${booking.projectTitle} (${booking.reference})`,
+    html,
+    text,
+    attachments: [
+      {
+        filename: `${booking.reference}.ics`,
+        content: toBase64Utf8(icsContent),
+        content_type: "text/calendar; method=REQUEST; charset=UTF-8",
+      },
+    ],
+  });
+}
 
-      recipients = dedupeEmails([
-        ...submitterEmails,
-        ...adminEmails,
-        env.TEAM_CALENDAR_EMAIL,
-        eveEmail,
-      ]);
+export async function sendBookingAmendmentsRequestedEmail(
+  booking: EmailBookingPayload
+): Promise<void> {
+  const config = getMailConfig();
+  const adminEmails = await listAdminEmails();
+  const bookingUrl = `${config.appBaseUrl}/bookings/${encodeURIComponent(booking.reference)}`;
 
-      const { effectiveTo } = applyTestOverride(recipients, env);
+  const html = renderEmailShell({
+    badgeText: "Amendments Requested",
+    badgeColor: "#b45309",
+    heading: `[${booking.brand}] ${booking.projectTitle}`,
+    intro:
+      "The production team has requested updates to your booking before it can be approved. Please review the notes below and update your request.",
+    booking,
+    ctaLabel: "Edit & Resubmit Booking",
+    ctaUrl: bookingUrl,
+    notesHeading: "Requested Amendments",
+  });
 
-      const cancelIcs = buildBookingIcs({
-        booking: updatedBooking,
-        method: "CANCEL",
-        organizerEmail,
-        attendees: effectiveTo,
-        bookingUrl,
-      });
+  const text = [
+    `Amendments Requested: ${booking.projectTitle} (${booking.reference})`,
+    booking.decisionNotes ? `Requested Amendments: ${booking.decisionNotes}` : "",
+    `Update Booking: ${bookingUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-      attachments = [
-        {
-          filename: `${booking.reference}-cancel.ics`,
-          content: toBase64Utf8(cancelIcs),
-          content_type: "text/calendar; method=CANCEL",
-        },
-      ];
+  await sendResendEmail({
+    to: [booking.requesterEmail],
+    replyTo: adminEmails,
+    subject: `[Amendments Requested] ${booking.brand}: ${booking.projectTitle} (${booking.reference})`,
+    html,
+    text,
+  });
+}
+
+export async function sendBookingCancelledEmail(
+  booking: EmailBookingPayload,
+  wasPreviouslyApproved: boolean
+): Promise<void> {
+  const config = getMailConfig();
+  const adminEmails = await listAdminEmails();
+  const recipients = [booking.requesterEmail];
+
+  if (wasPreviouslyApproved) {
+    recipients.push(...adminEmails);
+    if (config.teamCalendarEmail) recipients.push(config.teamCalendarEmail);
+    if (booking.photographerRequired) {
+      const eveEmail = await findPhotographerEmailByName("Eve Conroy");
+      if (eveEmail) recipients.push(eveEmail);
     }
+  }
 
-    if (recipients.length === 0) return;
+  const bookingUrl = `${config.appBaseUrl}/bookings/${encodeURIComponent(booking.reference)}`;
+  const attachments: ResendAttachment[] = [];
 
-    const subject = `[Booking Cancelled] ${booking.reference} — ${booking.brand}`;
-    const html = buildBookingSummaryHtml(
-      updatedBooking,
-      bookingUrl,
-      `Booking Cancelled: ${booking.reference}`,
-      wasPreviouslyApproved
-        ? "This previously approved shoot has been cancelled. A calendar cancellation (.ics) is attached."
-        : "Your booking request has been cancelled/declined by the production team."
-    );
-    const text = [
-      `Booking Cancelled: ${booking.reference}`,
-      adminNotes ? `Production Team Note: ${adminNotes}` : "",
-      `View Booking Record: ${bookingUrl}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+  if (wasPreviouslyApproved) {
+    const organizerEmail = extractBareEmail(config.fromEmail);
+    const effectiveAttendees = config.testOverrideEmail
+      ? [config.testOverrideEmail]
+      : recipients;
 
-    await sendResendEmail({
-      to: recipients,
-      replyTo: adminEmails,
-      subject,
-      html,
-      text,
-      attachments,
+    const cancelIcs = buildBookingIcs({
+      reference: booking.reference,
+      projectTitle: booking.projectTitle,
+      brand: booking.brand,
+      projectType: booking.projectType,
+      date: booking.date,
+      endDate: booking.endDate,
+      timeRange: booking.timeRange,
+      location: booking.location,
+      isOnline: booking.isOnline,
+      photographerRequired: booking.photographerRequired,
+      bookingDetails: booking.bookingDetails,
+      requesterName: booking.requesterName,
+      requesterEmail: booking.requesterEmail,
+      organizerEmail,
+      attendeeEmails: effectiveAttendees,
+      method: "CANCEL",
+      sequence: 1,
+    });
+
+    attachments.push({
+      filename: `${booking.reference}-cancel.ics`,
+      content: toBase64Utf8(cancelIcs),
+      content_type: "text/calendar; method=CANCEL; charset=UTF-8",
     });
   }
+
+  const html = renderEmailShell({
+    badgeText: "Booking Cancelled / Declined",
+    badgeColor: "#b91c1c",
+    heading: `[${booking.brand}] ${booking.projectTitle}`,
+    intro: wasPreviouslyApproved
+      ? "This previously approved shoot has been cancelled. A calendar cancellation (.ics) is attached to remove the hold from your calendar."
+      : "Your video production booking request has been declined or cancelled. Please review the notes below.",
+    booking,
+    ctaLabel: "View Booking Record",
+    ctaUrl: bookingUrl,
+    notesHeading: "Cancellation / Decision Notes",
+  });
+
+  const text = [
+    `Booking Cancelled / Declined: ${booking.projectTitle} (${booking.reference})`,
+    booking.decisionNotes ? `Notes: ${booking.decisionNotes}` : "",
+    `View Booking: ${bookingUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  await sendResendEmail({
+    to: recipients,
+    replyTo: adminEmails,
+    subject: `[Cancelled] ${booking.brand}: ${booking.projectTitle} (${booking.reference})`,
+    html,
+    text,
+    attachments,
+  });
 }
