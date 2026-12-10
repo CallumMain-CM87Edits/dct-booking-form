@@ -1,198 +1,799 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getSessionUserFromRequest } from "@/lib/auth";
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import {
-  findBookingByRef,
-  listStaffUsers,
-  updateBookingDecision,
-  updateBookingAssignedStaff,
-  updateBookingDeliverableLinks,
-  updateBookingDeliverablesAndMeeting,
-  updateBookingDetailsByUser,
-} from "@/lib/db";
-import { notifyBookingStatusChanged } from "@/lib/email";
-import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
+  AssignedStaffMember,
+  BookingStatus,
+  BookingSubmissionResult,
+} from "@/types/booking";
+import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
 
-export const runtime = "edge";
-
-export async function GET(
-  request: NextRequest,
-  context: { params: Promise<{ reference: string }> }
-) {
-  try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { reference } = await context.params;
-    const decodedRef = decodeURIComponent(reference || "").trim();
-    if (!decodedRef) {
-      return NextResponse.json(
-        { error: "Booking reference is required." },
-        { status: 400 }
-      );
-    }
-
-    const booking = await findBookingByRef(decodedRef);
-    if (!booking) {
-      return NextResponse.json(
-        { error: `Booking "${decodedRef}" was not found.` },
-        { status: 404 }
-      );
-    }
-
-    const staffUsers =
-      user.role === "ADMIN" || user.role === "AV_STAFF"
-        ? await listStaffUsers()
-        : [];
-
-    return NextResponse.json({ booking, staffUsers }, { status: 200 });
-  } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Failed to load booking.";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
-export async function PATCH(
-  request: NextRequest,
-  context: { params: Promise<{ reference: string }> }
-) {
-  try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export default function BookingDetailPage() {
+  const params = useParams<{ reference: string }>();
+  const referenceParam = params?.reference
+    ? decodeURIComponent(params.reference)
+    : "";
+
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [booking, setBooking] = useState<BookingSubmissionResult | null>(null);
+  const [staffUsers, setStaffUsers] = useState<AssignedStaffMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Editable fields
+  const [statusInput, setStatusInput] = useState<BookingStatus>("Pending");
+  const [adminNotesInput, setAdminNotesInput] = useState("");
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
+  const [staffMasterUrl, setStaffMasterUrl] = useState("");
+  const [frameioUrl, setFrameioUrl] = useState("");
+  const [sharepointUrl, setSharepointUrl] = useState("");
+  const [deliverablesInput, setDeliverablesInput] = useState("");
+  const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
+  const [meetingNotes, setMeetingNotes] = useState("");
+
+  useEffect(() => {
+    if (!referenceParam) return;
+    let active = true;
+
+    async function loadRecord() {
+      try {
+        const [meRes, bookingRes] = await Promise.all([
+          fetch("/api/auth/me"),
+          fetch(`/api/bookings/${encodeURIComponent(referenceParam)}`),
+        ]);
+
+        if (!active) return;
+
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          setUser(meData.user || null);
+        }
+
+        const data = await bookingRes.json();
+        if (!bookingRes.ok) {
+          setError(data.error || "Booking not found.");
+          setLoading(false);
+          return;
+        }
+
+        const b: BookingSubmissionResult = data.booking;
+        setBooking(b);
+        setStaffUsers(Array.isArray(data.staffUsers) ? data.staffUsers : []);
+
+        setStatusInput(b.status);
+        setAdminNotesInput(b.adminNotes || "");
+        setSelectedStaffIds((b.assignedStaff || []).map((s) => s.id));
+        setStaffMasterUrl(b.staffMasterUrl || "");
+        setFrameioUrl(b.frameioUrl || "");
+        setSharepointUrl(b.sharepointUrl || "");
+        setDeliverablesInput(b.deliverables || "");
+        setMeetingTranscriptUrl(b.meetingTranscriptUrl || "");
+        setMeetingNotes(b.meetingNotes || "");
+        setLoading(false);
+      } catch {
+        if (active) {
+          setError("Network error while loading booking record.");
+          setLoading(false);
+        }
+      }
     }
 
-    const { reference } = await context.params;
-    const decodedRef = decodeURIComponent(reference || "").trim();
-    const existing = await findBookingByRef(decodedRef);
-    if (!existing) {
-      return NextResponse.json(
-        { error: `Booking "${decodedRef}" was not found.` },
-        { status: 404 }
+    loadRecord();
+    return () => {
+      active = false;
+    };
+  }, [referenceParam]);
+
+  const isStaffOrAdmin = user?.role === "ADMIN" || user?.role === "AV_STAFF";
+
+  const toggleStaffMember = (memberId: string) => {
+    setSelectedStaffIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
+    );
+  };
+
+  const handleSaveChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!booking) return;
+    setSaving(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    const assignedStaffPayload = staffUsers.filter((s) =>
+      selectedStaffIds.includes(s.id)
+    );
+
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isStaffOrAdmin
+              ? {
+                  status: statusInput,
+                  adminNotes: adminNotesInput,
+                  assignedStaff: assignedStaffPayload,
+                  staffMasterUrl,
+                  frameioUrl,
+                  sharepointUrl,
+                  deliverables: deliverablesInput,
+                  meetingTranscriptUrl,
+                  meetingNotes,
+                }
+              : {
+                  deliverables: deliverablesInput,
+                  meetingTranscriptUrl,
+                  meetingNotes,
+                }
+          ),
+        }
       );
-    }
 
-    const body = await request.json();
-    const isStaffOrAdmin = user.role === "ADMIN" || user.role === "AV_STAFF";
+      const data = await res.json();
+      setSaving(false);
 
-    // 1. Admin / AV Staff status decision (Approved / Amended / Rejected / Pending)
-    if (typeof body.status === "string" && isStaffOrAdmin) {
-      const nextStatus = body.status as BookingStatus;
-      if (!BOOKING_STATUSES.includes(nextStatus)) {
-        return NextResponse.json(
-          { error: "Invalid booking status." },
-          { status: 400 }
-        );
+      if (!res.ok) {
+        setError(data.error || "Failed to save booking updates.");
+        return;
       }
 
-      const adminNotes =
-        typeof body.adminNotes === "string" ? body.adminNotes.trim() : undefined;
-
-      await updateBookingDecision(existing.reference, nextStatus, adminNotes);
-
-      if (nextStatus !== existing.status) {
-        await notifyBookingStatusChanged({
-          booking: existing,
-          previousStatus: existing.status,
-          newStatus: nextStatus,
-          adminNotes,
-          origin: request.nextUrl.origin,
-        });
-      }
+      setBooking(data.booking);
+      setSuccessMsg("Booking record updated successfully.");
+    } catch {
+      setSaving(false);
+      setError("Network error while saving changes.");
     }
+  };
 
-    // 2. Assigned crew update (Admin / AV Staff)
-    if (Array.isArray(body.assignedStaff) && isStaffOrAdmin) {
-      await updateBookingAssignedStaff(existing.reference, body.assignedStaff);
-    }
-
-    // 3. Deliverable & production links (Admin / AV Staff)
-    if (
-      isStaffOrAdmin &&
-      (body.staffMasterUrl !== undefined ||
-        body.frameioUrl !== undefined ||
-        body.sharepointUrl !== undefined)
-    ) {
-      await updateBookingDeliverableLinks(existing.reference, {
-        staffMasterUrl:
-          typeof body.staffMasterUrl === "string"
-            ? body.staffMasterUrl.trim() || null
-            : existing.staffMasterUrl || null,
-        frameioUrl:
-          typeof body.frameioUrl === "string"
-            ? body.frameioUrl.trim() || null
-            : existing.frameioUrl || null,
-        sharepointUrl:
-          typeof body.sharepointUrl === "string"
-            ? body.sharepointUrl.trim() || null
-            : existing.sharepointUrl || null,
-      });
-    }
-
-    // 4. Deliverables & meeting notes update
-    if (
-      body.deliverables !== undefined ||
-      body.meetingTranscriptUrl !== undefined ||
-      body.meetingNotes !== undefined
-    ) {
-      await updateBookingDeliverablesAndMeeting(existing.reference, {
-        deliverables:
-          typeof body.deliverables === "string"
-            ? body.deliverables.trim() || null
-            : existing.deliverables || null,
-        meetingTranscriptUrl:
-          typeof body.meetingTranscriptUrl === "string"
-            ? body.meetingTranscriptUrl.trim() || null
-            : existing.meetingTranscriptUrl || null,
-        meetingNotes:
-          typeof body.meetingNotes === "string"
-            ? body.meetingNotes.trim() || null
-            : existing.meetingNotes || null,
-      });
-    }
-
-    // 5. Requester amendment resubmission
-    if (body.resubmitByUser === true) {
-      await updateBookingDetailsByUser(existing.reference, {
-        bookingDetails:
-          typeof body.bookingDetails === "string"
-            ? body.bookingDetails.trim()
-            : existing.bookingDetails,
-        deliverables:
-          typeof body.deliverables === "string"
-            ? body.deliverables.trim()
-            : existing.deliverables,
-        date: typeof body.date === "string" ? body.date : existing.date,
-        endDate:
-          typeof body.endDate === "string" ? body.endDate : existing.endDate,
-        timeRange:
-          typeof body.timeRange === "string"
-            ? body.timeRange
-            : existing.timeRange,
-        locationMode:
-          typeof body.locationMode === "string"
-            ? body.locationMode
-            : existing.locationMode,
-        locationAddress:
-          typeof body.locationAddress === "string"
-            ? body.locationAddress.trim()
-            : existing.locationAddress,
-        photographerRequired:
-          typeof body.photographerRequired === "boolean"
-            ? body.photographerRequired
-            : existing.photographerRequired,
-        notes:
-          typeof body.notes === "string" ? body.notes.trim() : existing.notes,
-      });
-    }
-
-    const updated = await findBookingByRef(existing.reference);
-    return NextResponse.json({ booking: updated }, { status: 200 });
-  } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Failed to update booking.";
-    return NextResponse.json({ error: message }, { status: 500 });
+  if (loading) {
+    return (
+      <div style={{ maxWidth: "920px", margin: "32px auto", padding: "0 16px" }}>
+        <p style={{ fontSize: "14px", color: "var(--color-text-subtle)" }}>
+          Loading booking record...
+        </p>
+      </div>
+    );
   }
+
+  if (error && !booking) {
+    return (
+      <div style={{ maxWidth: "920px", margin: "32px auto", padding: "0 16px" }}>
+        <div
+          role="alert"
+          style={{
+            padding: "16px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            fontSize: "14px",
+            fontWeight: 600,
+            marginBottom: "16px",
+          }}
+        >
+          {error}
+        </div>
+        <a
+          href="/"
+          style={{
+            display: "inline-block",
+            padding: "8px 14px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-card)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+            fontWeight: 600,
+            textDecoration: "none",
+          }}
+        >
+          &larr; Back to Dashboard
+        </a>
+      </div>
+    );
+  }
+
+  if (!booking) return null;
+
+  const statusMeta = getStatusMeta(booking.status);
+  const isMultiDay = booking.endDate && booking.endDate !== booking.date;
+
+  return (
+    <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px" }}>
+      {/* Top Navigation */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <h1
+            style={{
+              fontSize: "22px",
+              fontWeight: 700,
+              fontFamily: "monospace",
+              margin: 0,
+            }}
+          >
+            {booking.reference}
+          </h1>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "3px 10px",
+              borderRadius: "999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              backgroundColor: statusMeta.bgVar,
+              border: `1px solid ${statusMeta.borderVar}`,
+              color: statusMeta.textVar,
+            }}
+          >
+            <span>{statusMeta.symbol}</span>
+            <span>{statusMeta.label}</span>
+          </span>
+        </div>
+
+        <div style={{ display: "flex", gap: "8px" }}>
+          <a
+            href="/calendar"
+            style={{
+              padding: "8px 14px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
+          >
+            Schedule Calendar
+          </a>
+          <a
+            href="/"
+            style={{
+              padding: "8px 14px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
+          >
+            &larr; Dashboard
+          </a>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            padding: "12px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "14px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {successMsg && (
+        <div
+          role="status"
+          style={{
+            padding: "12px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-approved-bg)",
+            border: "1px solid var(--status-approved-border)",
+            color: "var(--status-approved-text)",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "14px",
+          }}
+        >
+          {successMsg}
+        </div>
+      )}
+
+      {/* Booking Overview Card */}
+      <div
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          padding: "20px",
+          marginBottom: "20px",
+          boxShadow: "var(--shadow-card)",
+        }}
+      >
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: "14px",
+            marginBottom: "18px",
+            fontSize: "13px",
+          }}
+        >
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Brand &amp; Classification
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.brand} ({booking.classification})
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Booking Type
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.bookingType}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Schedule
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {formatDisplayDate(booking.date)}
+              {isMultiDay ? ` → ${formatDisplayDate(booking.endDate)}` : ""} (
+              {booking.timeRange})
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Location
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.locationMode === "Online Only"
+                ? "Online Only"
+                : booking.locationAddress || "Physical Location"}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Requester
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.requesterName} ({booking.requesterEmail})
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+              Photographer Required
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.photographerRequired ? "Yes (Eve Conroy)" : "No"}
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: "12px",
+            borderRadius: "6px",
+            backgroundColor: "var(--color-bg-canvas)",
+            border: "1px solid var(--color-border)",
+            fontSize: "13px",
+            marginBottom: booking.notes ? "12px" : 0,
+          }}
+        >
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              color: "var(--color-text-subtle)",
+              marginBottom: "4px",
+            }}
+          >
+            Booking Brief &amp; Details
+          </div>
+          <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+            {booking.bookingDetails}
+          </div>
+        </div>
+
+        {booking.notes && (
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: "6px",
+              backgroundColor: "var(--color-bg-canvas)",
+              border: "1px solid var(--color-border)",
+              fontSize: "12px",
+              color: "var(--color-text-subtle)",
+            }}
+          >
+            <strong>Notes / Legacy Metadata:</strong> {booking.notes}
+          </div>
+        )}
+      </div>
+
+      {/* Review, Approval & Post-Production Workflow Form */}
+      <form
+        onSubmit={handleSaveChanges}
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          padding: "20px",
+          boxShadow: "var(--shadow-card)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "16px",
+        }}
+      >
+        <h2 style={{ fontSize: "17px", fontWeight: 700, margin: 0 }}>
+          Production Review &amp; Deliverables
+        </h2>
+
+        {isStaffOrAdmin && (
+          <>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "14px",
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="booking-status"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Booking Status
+                </label>
+                <select
+                  id="booking-status"
+                  value={statusInput}
+                  onChange={(e) =>
+                    setStatusInput(e.target.value as BookingStatus)
+                  }
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "14px",
+                  }}
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Amended">Amended (Request Changes)</option>
+                  <option value="Rejected">Rejected / Cancelled</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-notes"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Production Team Notes (sent on status change)
+                </label>
+                <input
+                  id="admin-notes"
+                  type="text"
+                  value={adminNotesInput}
+                  onChange={(e) => setAdminNotesInput(e.target.value)}
+                  placeholder="Optional notes for requester / crew..."
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "14px",
+                  }}
+                />
+              </div>
+            </div>
+
+            {staffUsers.length > 0 && (
+              <div>
+                <div
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "6px",
+                  }}
+                >
+                  Assigned Production Crew
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                  {staffUsers.map((member) => (
+                    <label
+                      key={member.id}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 10px",
+                        borderRadius: "4px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--color-bg-canvas)",
+                        fontSize: "13px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedStaffIds.includes(member.id)}
+                        onChange={() => toggleStaffMember(member.id)}
+                      />
+                      {member.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gap: "12px",
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="frameio-url"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Frame.io Review URL
+                </label>
+                <input
+                  id="frameio-url"
+                  type="url"
+                  placeholder="https://app.frame.io/..."
+                  value={frameioUrl}
+                  onChange={(e) => setFrameioUrl(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "13px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sharepoint-url"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  SharePoint / Final Assets URL
+                </label>
+                <input
+                  id="sharepoint-url"
+                  type="url"
+                  placeholder="https://dcthomsongroup.sharepoint.com/..."
+                  value={sharepointUrl}
+                  onChange={(e) => setSharepointUrl(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "13px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="staff-master-url"
+                  style={{
+                    display: "block",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Staff Master / Trello URL
+                </label>
+                <input
+                  id="staff-master-url"
+                  type="url"
+                  placeholder="https://..."
+                  value={staffMasterUrl}
+                  onChange={(e) => setStaffMasterUrl(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "13px",
+                  }}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        <div>
+          <label
+            htmlFor="deliverables-input"
+            style={{
+              display: "block",
+              fontSize: "13px",
+              fontWeight: 600,
+              marginBottom: "4px",
+            }}
+          >
+            Expected / Completed Deliverables
+          </label>
+          <textarea
+            id="deliverables-input"
+            rows={3}
+            value={deliverablesInput}
+            onChange={(e) => setDeliverablesInput(e.target.value)}
+            placeholder="List video edits, social cutdowns, thumbnails, or master files..."
+            style={{
+              width: "100%",
+              padding: "8px 10px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+            }}
+          />
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <label
+              htmlFor="meeting-transcript-url"
+              style={{
+                display: "block",
+                fontSize: "13px",
+                fontWeight: 600,
+                marginBottom: "4px",
+              }}
+            >
+              Pre-Shoot / Review Meeting Transcript URL
+            </label>
+            <input
+              id="meeting-transcript-url"
+              type="url"
+              placeholder="https://..."
+              value={meetingTranscriptUrl}
+              onChange={(e) => setMeetingTranscriptUrl(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "8px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="meeting-notes"
+              style={{
+                display: "block",
+                fontSize: "13px",
+                fontWeight: 600,
+                marginBottom: "4px",
+              }}
+            >
+              Post-Production / Review Notes
+            </label>
+            <input
+              id="meeting-notes"
+              type="text"
+              placeholder="Review feedback, cut timestamps, sign-off notes..."
+              value={meetingNotes}
+              onChange={(e) => setMeetingNotes(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "8px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+          </div>
+        </div>
+
+        <div>
+          <button
+            type="submit"
+            disabled={saving}
+            style={{
+              padding: "10px 18px",
+              borderRadius: "4px",
+              border: "none",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "14px",
+              fontWeight: 600,
+              cursor: saving ? "not-allowed" : "pointer",
+            }}
+          >
+            {saving ? "Saving..." : "Save Booking Updates"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
