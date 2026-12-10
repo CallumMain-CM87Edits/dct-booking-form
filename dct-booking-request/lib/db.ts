@@ -6,12 +6,24 @@ import {
 } from "@/types/booking";
 import { UserRole } from "./auth";
 
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<{ success: boolean }>;
+}
+
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+}
+
 export interface DbUserRecord {
   id: string;
   email: string;
   name: string;
   role: UserRole;
   password_hash: string;
+  salt?: string;
   must_change_password: number;
   created_at: string;
 }
@@ -32,7 +44,7 @@ export async function findUserByEmail(
   const normalized = email.trim().toLowerCase();
   const row = await db
     .prepare(
-      "SELECT id, email, name, role, password_hash, must_change_password, created_at FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1"
+      "SELECT * FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1"
     )
     .bind(normalized)
     .first<DbUserRecord>();
@@ -43,7 +55,7 @@ export async function findUserById(id: string): Promise<DbUserRecord | null> {
   const db = getD1();
   const row = await db
     .prepare(
-      "SELECT id, email, name, role, password_hash, must_change_password, created_at FROM users WHERE id = ? LIMIT 1"
+      "SELECT * FROM users WHERE id = ? LIMIT 1"
     )
     .bind(id)
     .first<DbUserRecord>();
@@ -262,6 +274,10 @@ export async function insertBooking(
   record: BookingSubmissionResult
 ): Promise<void> {
   const db = getD1();
+  const additionalStaffText = Array.isArray(record.additionalStaff)
+    ? record.additionalStaff.filter(Boolean).join(", ") || null
+    : record.additionalStaff || null;
+
   await db
     .prepare(
       `INSERT INTO bookings (
@@ -292,7 +308,7 @@ export async function insertBooking(
       record.locationMode,
       record.locationAddress || null,
       record.photographerRequired ? 1 : 0,
-      record.additionalStaff || null,
+      additionalStaffText,
       JSON.stringify(record.assignedStaff || []),
       record.staffMasterUrl || null,
       record.frameioUrl || null,
