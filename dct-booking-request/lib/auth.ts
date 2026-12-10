@@ -1,7 +1,7 @@
 import { getRequestContext } from "@cloudflare/next-on-pages";
 import { NextRequest } from "next/server";
 
-export type UserRole = "ADMIN" | "AV_STAFF" | "REQUESTER";
+export type UserRole = "ADMIN" | "AV_STAFF" | "BOOKING";
 
 export interface SessionUser {
   id: string;
@@ -11,7 +11,7 @@ export interface SessionUser {
   mustChangePassword?: boolean;
 }
 
-const SESSION_COOKIE_NAME = "ev_booking_session";
+export const SESSION_COOKIE_NAME = "dct_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getAuthSecret(): string {
@@ -112,12 +112,15 @@ export async function getSessionUserFromRequest(
   const match = cookieHeader
     .split(";")
     .map((c) => c.trim())
-    .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
+    .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`) || c.startsWith("ev_booking_session="));
   if (!match) return null;
-  const token = decodeURIComponent(match.slice(SESSION_COOKIE_NAME.length + 1));
+  const eqIdx = match.indexOf("=");
+  const token = decodeURIComponent(match.slice(eqIdx + 1));
   return verifySessionToken(token);
 }
 
+// Aliases so every existing route signature compiles cleanly
+export const getCurrentUser = getSessionUserFromRequest;
 export const getSessionFromRequest = getSessionUserFromRequest;
 export const getCurrentUserFromRequest = getSessionUserFromRequest;
 
@@ -164,6 +167,7 @@ export function clearSessionCookie(): {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 100000;
   const keyMaterial = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
@@ -175,20 +179,25 @@ export async function hashPassword(password: string): Promise<string> {
     {
       name: "PBKDF2",
       salt,
-      iterations: 100000,
+      iterations,
       hash: "SHA-256",
     },
     keyMaterial,
     256
   );
-  return `pbkdf2$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(derivedBits))}`;
+  return `pbkdf2$${iterations}$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(derivedBits))}`;
 }
 
 export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   if (!storedHash) return false;
   if (storedHash.startsWith("pbkdf2$")) {
-    const [, saltB64, hashB64] = storedHash.split("$");
+    const parts = storedHash.split("$");
+    // Supports both 3-part (pbkdf2$salt$hash) and 4-part (pbkdf2$iterations$salt$hash) hashes
+    const iterations = parts.length === 4 ? parseInt(parts[1], 10) : 100000;
+    const saltB64 = parts.length === 4 ? parts[2] : parts[1];
+    const hashB64 = parts.length === 4 ? parts[3] : parts[2];
     if (!saltB64 || !hashB64) return false;
+
     const salt = fromBase64Url(saltB64);
     const keyMaterial = await crypto.subtle.importKey(
       "raw",
@@ -201,7 +210,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
       {
         name: "PBKDF2",
         salt,
-        iterations: 100000,
+        iterations,
         hash: "SHA-256",
       },
       keyMaterial,
