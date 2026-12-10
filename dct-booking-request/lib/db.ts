@@ -37,15 +37,25 @@ export function getD1(): D1Database {
   return env.DB;
 }
 
+function extractSaltFromHash(passwordHash: string): string {
+  if (passwordHash.startsWith("pbkdf2$")) {
+    const parts = passwordHash.split("$");
+    if (parts.length === 4 && parts[2]) return parts[2];
+    if (parts.length === 3 && parts[1]) return parts[1];
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export async function findUserByEmail(
   email: string
 ): Promise<DbUserRecord | null> {
   const db = getD1();
   const normalized = email.trim().toLowerCase();
   const row = await db
-    .prepare(
-      "SELECT * FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1"
-    )
+    .prepare("SELECT * FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1")
     .bind(normalized)
     .first<DbUserRecord>();
   return row || null;
@@ -54,21 +64,21 @@ export async function findUserByEmail(
 export async function findUserById(id: string): Promise<DbUserRecord | null> {
   const db = getD1();
   const row = await db
-    .prepare(
-      "SELECT * FROM users WHERE id = ? LIMIT 1"
-    )
+    .prepare("SELECT * FROM users WHERE id = ? LIMIT 1")
     .bind(id)
     .first<DbUserRecord>();
   return row || null;
 }
 
-export async function listAllUsers(): Promise<Omit<DbUserRecord, "password_hash">[]> {
+export async function listAllUsers(): Promise<
+  Omit<DbUserRecord, "password_hash" | "salt">[]
+> {
   const db = getD1();
   const { results } = await db
     .prepare(
       "SELECT id, email, name, role, must_change_password, created_at FROM users ORDER BY created_at ASC"
     )
-    .all<Omit<DbUserRecord, "password_hash">>();
+    .all<Omit<DbUserRecord, "password_hash" | "salt">>();
   return results;
 }
 
@@ -78,11 +88,13 @@ export async function insertUser(params: {
   name: string;
   role: UserRole;
   passwordHash: string;
+  salt?: string;
   mustChangePassword?: boolean | number;
-}): Promise<Omit<DbUserRecord, "password_hash">> {
+}): Promise<Omit<DbUserRecord, "password_hash" | "salt">> {
   const db = getD1();
   const id = params.id || crypto.randomUUID();
   const normalizedEmail = params.email.trim().toLowerCase();
+  const saltValue = params.salt || extractSaltFromHash(params.passwordHash);
   const mustChange =
     params.mustChangePassword === undefined
       ? 1
@@ -93,7 +105,7 @@ export async function insertUser(params: {
 
   await db
     .prepare(
-      "INSERT INTO users (id, email, name, role, password_hash, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO users (id, email, name, role, password_hash, salt, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(
       id,
@@ -101,6 +113,7 @@ export async function insertUser(params: {
       params.name.trim(),
       params.role,
       params.passwordHash,
+      saltValue,
       mustChange,
       createdAt
     )
@@ -123,11 +136,12 @@ export async function updateUserPassword(
 ): Promise<boolean> {
   const db = getD1();
   const flag = mustChangePassword ? 1 : 0;
+  const saltValue = extractSaltFromHash(newPasswordHash);
   const res = await db
     .prepare(
-      "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
+      "UPDATE users SET password_hash = ?, salt = ?, must_change_password = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
     )
-    .bind(newPasswordHash, flag, userIdOrEmail, userIdOrEmail)
+    .bind(newPasswordHash, saltValue, flag, userIdOrEmail, userIdOrEmail)
     .run();
   return res.success;
 }
