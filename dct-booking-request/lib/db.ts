@@ -1,400 +1,422 @@
 import { getRequestContext } from "@cloudflare/next-on-pages";
-import { UserRole } from "@/lib/auth";
+import {
+  BookingSubmissionResult,
+  BookingStatus,
+  AssignedStaffMember,
+} from "@/types/booking";
+import { UserRole } from "./auth";
 
-export interface UserRecord {
+export interface DbUserRecord {
   id: string;
   email: string;
   name: string;
   role: UserRole;
-  passwordHash: string;
-  mustChangePassword: boolean;
-  createdAt?: string;
+  password_hash: string;
+  must_change_password: number;
+  created_at: string;
 }
 
-export interface BookingRecord {
-  id: string;
-  reference: string;
-  status: string;
-  projectTitle: string;
-  brand: string;
-  projectType: string;
-  date: string;
-  endDate?: string | null;
-  timeRange: string;
-  location: string;
-  isOnline?: boolean;
-  photographerRequired: boolean;
-  bookingDetails: string;
-  requesterName: string;
-  requesterEmail: string;
-  decisionNotes?: string | null;
-  assignedStaff?: string[];
-  frameioUrl?: string | null;
-  finalVideoUrl?: string | null;
-  meetingLink?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface D1PreparedStatement {
-  bind(...values: unknown[]): D1PreparedStatement;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
-  run(): Promise<{ success: boolean }>;
-}
-
-interface D1DatabaseLike {
-  prepare(query: string): D1PreparedStatement;
-}
-
-export function getD1(): D1DatabaseLike {
+export function getD1(): D1Database {
   const ctx = getRequestContext();
-  const env = ctx.env as Record<string, unknown>;
-  const db = (env.DB || env.BOOKINGS_DB || env.DCT_BOOKINGS_DB) as D1DatabaseLike | undefined;
-  if (!db) {
-    throw new Error("D1 database binding (DB) not found in Cloudflare environment.");
+  const env = ctx.env as { DB?: D1Database };
+  if (!env?.DB) {
+    throw new Error("Cloudflare D1 binding 'DB' is not configured.");
   }
-  return db;
+  return env.DB;
 }
 
-function mapUserRow(row: Record<string, unknown>): UserRecord {
-  return {
-    id: String(row.id ?? ""),
-    email: String(row.email ?? ""),
-    name: String(row.name ?? ""),
-    role: (String(row.role ?? "REQUESTER").toUpperCase() as UserRole),
-    passwordHash: String(row.password_hash ?? row.passwordHash ?? ""),
-    mustChangePassword: Boolean(Number(row.must_change_password ?? row.mustChangePassword ?? 0)),
-    createdAt: row.created_at ? String(row.created_at) : undefined,
-  };
+export async function findUserByEmail(
+  email: string
+): Promise<DbUserRecord | null> {
+  const db = getD1();
+  const normalized = email.trim().toLowerCase();
+  const row = await db
+    .prepare(
+      "SELECT id, email, name, role, password_hash, must_change_password, created_at FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1"
+    )
+    .bind(normalized)
+    .first<DbUserRecord>();
+  return row || null;
 }
 
-function parseAssignedStaff(raw: unknown): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw.map(String);
-  if (typeof raw === "string") {
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.map(String) : [];
-    } catch {
-      return raw
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-  }
-  return [];
-}
-
-function mapBookingRow(row: Record<string, unknown>): BookingRecord {
-  return {
-    id: String(row.id ?? row.reference ?? ""),
-    reference: String(row.reference ?? row.id ?? ""),
-    status: String(row.status ?? "Pending"),
-    projectTitle: String(row.project_title ?? row.projectTitle ?? ""),
-    brand: String(row.brand ?? "Energy Voice"),
-    projectType: String(row.project_type ?? row.projectType ?? "Interview / Talking Head"),
-    date: String(row.date ?? row.shoot_date ?? ""),
-    endDate: row.end_date || row.endDate ? String(row.end_date ?? row.endDate) : null,
-    timeRange: String(row.time_range ?? row.timeRange ?? "09:00 - 17:00"),
-    location: String(row.location ?? ""),
-    isOnline: Boolean(Number(row.is_online ?? row.isOnline ?? 0)),
-    photographerRequired: Boolean(Number(row.photographer_required ?? row.photographerRequired ?? 0)),
-    bookingDetails: String(row.booking_details ?? row.bookingDetails ?? ""),
-    requesterName: String(row.requester_name ?? row.requesterName ?? ""),
-    requesterEmail: String(row.requester_email ?? row.requesterEmail ?? ""),
-    decisionNotes: row.decision_notes || row.decisionNotes ? String(row.decision_notes ?? row.decisionNotes) : null,
-    assignedStaff: parseAssignedStaff(row.assigned_staff ?? row.assignedStaff),
-    frameioUrl: row.frameio_url || row.frameioUrl ? String(row.frameio_url ?? row.frameioUrl) : null,
-    finalVideoUrl: row.final_video_url || row.finalVideoUrl ? String(row.final_video_url ?? row.finalVideoUrl) : null,
-    meetingLink: row.meeting_link || row.meetingLink ? String(row.meeting_link ?? row.meetingLink) : null,
-    createdAt: row.created_at ? String(row.created_at) : undefined,
-    updatedAt: row.updated_at ? String(row.updated_at) : undefined,
-  };
-}
-
-// --- User Queries ---
-
-export async function findUserByEmail(email: string): Promise<UserRecord | null> {
+export async function findUserById(id: string): Promise<DbUserRecord | null> {
   const db = getD1();
   const row = await db
-    .prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1")
-    .bind(email.trim())
-    .first();
-  return row ? mapUserRow(row) : null;
+    .prepare(
+      "SELECT id, email, name, role, password_hash, must_change_password, created_at FROM users WHERE id = ? LIMIT 1"
+    )
+    .bind(id)
+    .first<DbUserRecord>();
+  return row || null;
 }
 
-export async function findUserById(id: string): Promise<UserRecord | null> {
+export async function listAllUsers(): Promise<Omit<DbUserRecord, "password_hash">[]> {
   const db = getD1();
-  const row = await db.prepare("SELECT * FROM users WHERE id = ? LIMIT 1").bind(id).first();
-  return row ? mapUserRow(row) : null;
+  const { results } = await db
+    .prepare(
+      "SELECT id, email, name, role, must_change_password, created_at FROM users ORDER BY created_at ASC"
+    )
+    .all<Omit<DbUserRecord, "password_hash">>();
+  return results;
 }
 
-export async function listAllUsers(): Promise<UserRecord[]> {
-  const db = getD1();
-  const res = await db.prepare("SELECT * FROM users ORDER BY name ASC").all();
-  return (res.results ?? []).map(mapUserRow);
-}
-
-export async function insertUser(user: {
-  id: string;
+export async function insertUser(params: {
+  id?: string;
   email: string;
   name: string;
   role: UserRole;
   passwordHash: string;
-  mustChangePassword?: boolean;
-}): Promise<void> {
+  mustChangePassword?: boolean | number;
+}): Promise<Omit<DbUserRecord, "password_hash">> {
   const db = getD1();
+  const id = params.id || crypto.randomUUID();
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const mustChange =
+    params.mustChangePassword === undefined
+      ? 1
+      : params.mustChangePassword
+      ? 1
+      : 0;
+  const createdAt = new Date().toISOString();
+
   await db
     .prepare(
-      `INSERT INTO users (id, email, name, role, password_hash, must_change_password, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      "INSERT INTO users (id, email, name, role, password_hash, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(
-      user.id,
-      user.email.trim().toLowerCase(),
-      user.name.trim(),
-      user.role,
-      user.passwordHash,
-      user.mustChangePassword ? 1 : 0,
-      new Date().toISOString()
+      id,
+      normalizedEmail,
+      params.name.trim(),
+      params.role,
+      params.passwordHash,
+      mustChange,
+      createdAt
     )
     .run();
+
+  return {
+    id,
+    email: normalizedEmail,
+    name: params.name.trim(),
+    role: params.role,
+    must_change_password: mustChange,
+    created_at: createdAt,
+  };
 }
 
 export async function updateUserPassword(
-  userId: string,
-  passwordHash: string,
-  mustChangePassword = false
-): Promise<void> {
+  userIdOrEmail: string,
+  newPasswordHash: string,
+  mustChangePassword: boolean | number = 0
+): Promise<boolean> {
   const db = getD1();
-  await db
-    .prepare("UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?")
-    .bind(passwordHash, mustChangePassword ? 1 : 0, userId)
+  const flag = mustChangePassword ? 1 : 0;
+  const res = await db
+    .prepare(
+      "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
+    )
+    .bind(newPasswordHash, flag, userIdOrEmail, userIdOrEmail)
     .run();
+  return res.success;
 }
 
-export async function deleteUserById(userId: string): Promise<void> {
-  const db = getD1();
-  await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
-}
-
-export async function listStaffUsers(): Promise<UserRecord[]> {
+export async function deleteUserById(userId: string): Promise<boolean> {
   const db = getD1();
   const res = await db
-    .prepare("SELECT * FROM users WHERE role IN ('ADMIN', 'AV_STAFF') ORDER BY name ASC")
-    .all();
-  return (res.results ?? []).map(mapUserRow);
+    .prepare("DELETE FROM users WHERE id = ?")
+    .bind(userId)
+    .run();
+  return res.success;
+}
+
+export async function listStaffUsers(): Promise<AssignedStaffMember[]> {
+  const db = getD1();
+  const { results } = await db
+    .prepare(
+      "SELECT id, name, email FROM users WHERE role IN ('ADMIN', 'AV_STAFF') ORDER BY name ASC"
+    )
+    .all<AssignedStaffMember>();
+  return results;
 }
 
 export async function listAdminEmails(): Promise<string[]> {
   const db = getD1();
-  const res = await db
-    .prepare("SELECT email FROM users WHERE role = 'ADMIN' AND email IS NOT NULL AND email != ''")
+  const { results } = await db
+    .prepare("SELECT email FROM users WHERE role = 'ADMIN' ORDER BY name ASC")
     .all<{ email: string }>();
-  return Array.from(
-    new Set((res.results ?? []).map((r) => String(r.email).trim().toLowerCase()).filter(Boolean))
-  );
+  return results
+    .map((r) => r.email?.trim().toLowerCase())
+    .filter((e): e is string => Boolean(e));
 }
 
-export async function findPhotographerEmailByName(name: string): Promise<string | null> {
+export async function findPhotographerEmailByName(
+  fullName: string = "Eve Conroy"
+): Promise<string | null> {
   const db = getD1();
   const row = await db
     .prepare(
       `SELECT email FROM users
-       WHERE (LOWER(name) = LOWER(?) OR LOWER(email) LIKE 'econroy@%')
-         AND email IS NOT NULL AND email != ''
+       WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
+          OR LOWER(TRIM(email)) LIKE 'econroy@%'
        LIMIT 1`
     )
-    .bind(name.trim())
+    .bind(fullName)
     .first<{ email: string }>();
-  return row?.email ? String(row.email).trim().toLowerCase() : null;
+  return row?.email ? row.email.trim().toLowerCase() : null;
 }
 
-// --- Booking Queries ---
-
-export async function listBookings(): Promise<BookingRecord[]> {
-  const db = getD1();
-  const res = await db.prepare("SELECT * FROM bookings ORDER BY date ASC, created_at DESC").all();
-  return (res.results ?? []).map(mapBookingRow);
-}
-
-export async function findBookingByRef(refOrId: string): Promise<BookingRecord | null> {
-  const db = getD1();
-  const row = await db
-    .prepare("SELECT * FROM bookings WHERE reference = ? OR id = ? LIMIT 1")
-    .bind(refOrId, refOrId)
-    .first();
-  return row ? mapBookingRow(row) : null;
-}
-
-export async function insertBooking(booking: {
+interface RawBookingRow {
   id: string;
   reference: string;
-  status: string;
-  projectTitle: string;
+  status: BookingStatus;
+  classification: string;
+  requester_name: string;
+  requester_email: string;
   brand: string;
-  projectType: string;
+  efwd_format?: string | null;
+  booking_type: string;
+  booking_details: string;
+  deliverables?: string | null;
   date: string;
-  endDate?: string | null;
-  timeRange: string;
-  location: string;
-  isOnline?: boolean;
-  photographerRequired: boolean;
-  bookingDetails: string;
-  requesterName: string;
-  requesterEmail: string;
-}): Promise<BookingRecord> {
+  end_date?: string | null;
+  time_range: string;
+  location_mode: string;
+  location_address?: string | null;
+  photographer_required: number;
+  additional_staff?: string | null;
+  assigned_staff?: string | null;
+  staff_master_url?: string | null;
+  frameio_url?: string | null;
+  sharepoint_url?: string | null;
+  meeting_transcript_url?: string | null;
+  meeting_notes?: string | null;
+  notes?: string | null;
+  admin_notes?: string | null;
+  created_by_email?: string | null;
+  submitted_at: string;
+}
+
+function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
+  let assignedStaff: AssignedStaffMember[] = [];
+  if (row.assigned_staff) {
+    try {
+      const parsed = JSON.parse(row.assigned_staff);
+      if (Array.isArray(parsed)) assignedStaff = parsed;
+    } catch {
+      assignedStaff = [];
+    }
+  }
+
+  return {
+    id: row.id,
+    reference: row.reference,
+    status: row.status,
+    classification: row.classification as BookingSubmissionResult["classification"],
+    requesterName: row.requester_name,
+    requesterEmail: row.requester_email,
+    brand: row.brand as BookingSubmissionResult["brand"],
+    efwdFormat: (row.efwd_format as BookingSubmissionResult["efwdFormat"]) || undefined,
+    bookingType: row.booking_type,
+    bookingDetails: row.booking_details,
+    deliverables: row.deliverables || undefined,
+    date: row.date,
+    endDate: row.end_date || row.date,
+    timeRange: row.time_range,
+    locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
+    locationAddress: row.location_address || undefined,
+    photographerRequired: Boolean(row.photographer_required),
+    additionalStaff: row.additional_staff || undefined,
+    assignedStaff,
+    staffMasterUrl: row.staff_master_url || undefined,
+    frameioUrl: row.frameio_url || undefined,
+    sharepointUrl: row.sharepoint_url || undefined,
+    meetingTranscriptUrl: row.meeting_transcript_url || undefined,
+    meetingNotes: row.meeting_notes || undefined,
+    notes: row.notes || undefined,
+    adminNotes: row.admin_notes || undefined,
+    createdByEmail: row.created_by_email || undefined,
+    submittedAt: row.submitted_at,
+  };
+}
+
+export async function listBookings(): Promise<BookingSubmissionResult[]> {
   const db = getD1();
-  const now = new Date().toISOString();
+  const { results } = await db
+    .prepare("SELECT * FROM bookings ORDER BY date ASC, submitted_at DESC")
+    .all<RawBookingRow>();
+  return results.map(mapRowToBooking);
+}
+
+export async function findBookingByRef(
+  reference: string
+): Promise<BookingSubmissionResult | null> {
+  const db = getD1();
+  const row = await db
+    .prepare("SELECT * FROM bookings WHERE reference = ? LIMIT 1")
+    .bind(reference)
+    .first<RawBookingRow>();
+  return row ? mapRowToBooking(row) : null;
+}
+
+export async function insertBooking(
+  record: BookingSubmissionResult
+): Promise<void> {
+  const db = getD1();
   await db
     .prepare(
       `INSERT INTO bookings (
-        id, reference, status, project_title, brand, project_type,
-        date, end_date, time_range, location, is_online, photographer_required,
-        booking_details, requester_name, requester_email, assigned_staff, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        id, reference, status, classification, requester_name, requester_email,
+        brand, efwd_format, booking_type, booking_details, deliverables,
+        date, end_date, time_range, location_mode, location_address,
+        photographer_required, additional_staff, assigned_staff,
+        staff_master_url, frameio_url, sharepoint_url,
+        meeting_transcript_url, meeting_notes, notes, admin_notes,
+        created_by_email, submitted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
-      booking.id,
-      booking.reference,
-      booking.status,
-      booking.projectTitle,
-      booking.brand,
-      booking.projectType,
-      booking.date,
-      booking.endDate ?? null,
-      booking.timeRange,
-      booking.location,
-      booking.isOnline ? 1 : 0,
-      booking.photographerRequired ? 1 : 0,
-      booking.bookingDetails,
-      booking.requesterName,
-      booking.requesterEmail,
-      JSON.stringify([]),
-      now,
-      now
+      record.id,
+      record.reference,
+      record.status,
+      record.classification,
+      record.requesterName,
+      record.requesterEmail,
+      record.brand,
+      record.efwdFormat || null,
+      record.bookingType,
+      record.bookingDetails,
+      record.deliverables || null,
+      record.date,
+      record.endDate || record.date,
+      record.timeRange,
+      record.locationMode,
+      record.locationAddress || null,
+      record.photographerRequired ? 1 : 0,
+      record.additionalStaff || null,
+      JSON.stringify(record.assignedStaff || []),
+      record.staffMasterUrl || null,
+      record.frameioUrl || null,
+      record.sharepointUrl || null,
+      record.meetingTranscriptUrl || null,
+      record.meetingNotes || null,
+      record.notes || null,
+      record.adminNotes || null,
+      record.createdByEmail || null,
+      record.submittedAt
     )
     .run();
-
-  const saved = await findBookingByRef(booking.reference);
-  if (!saved) {
-    throw new Error("Booking was inserted but could not be retrieved.");
-  }
-  return saved;
 }
 
 export async function updateBookingDecision(
-  refOrId: string,
-  status: string,
-  decisionNotes: string | null
-): Promise<BookingRecord | null> {
+  reference: string,
+  status: BookingStatus,
+  adminNotes?: string
+): Promise<void> {
   const db = getD1();
   await db
-    .prepare("UPDATE bookings SET status = ?, decision_notes = ?, updated_at = ? WHERE reference = ? OR id = ?")
-    .bind(status, decisionNotes, new Date().toISOString(), refOrId, refOrId)
+    .prepare(
+      "UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) WHERE reference = ?"
+    )
+    .bind(status, adminNotes ?? null, reference)
     .run();
-  return findBookingByRef(refOrId);
 }
 
 export async function updateBookingAssignedStaff(
-  refOrId: string,
-  assignedStaff: string[]
-): Promise<BookingRecord | null> {
+  reference: string,
+  assignedStaff: AssignedStaffMember[]
+): Promise<void> {
   const db = getD1();
   await db
-    .prepare("UPDATE bookings SET assigned_staff = ?, updated_at = ? WHERE reference = ? OR id = ?")
-    .bind(JSON.stringify(assignedStaff), new Date().toISOString(), refOrId, refOrId)
+    .prepare("UPDATE bookings SET assigned_staff = ? WHERE reference = ?")
+    .bind(JSON.stringify(assignedStaff), reference)
     .run();
-  return findBookingByRef(refOrId);
 }
 
 export async function updateBookingDeliverableLinks(
-  refOrId: string,
-  links: { frameioUrl?: string | null; finalVideoUrl?: string | null; meetingLink?: string | null }
-): Promise<BookingRecord | null> {
+  reference: string,
+  links: {
+    staffMasterUrl: string | null;
+    frameioUrl: string | null;
+    sharepointUrl: string | null;
+  }
+): Promise<void> {
   const db = getD1();
   await db
     .prepare(
-      `UPDATE bookings
-       SET frameio_url = COALESCE(?, frameio_url),
-           final_video_url = COALESCE(?, final_video_url),
-           meeting_link = COALESCE(?, meeting_link),
-           updated_at = ?
-       WHERE reference = ? OR id = ?`
+      "UPDATE bookings SET staff_master_url = ?, frameio_url = ?, sharepoint_url = ? WHERE reference = ?"
     )
     .bind(
-      links.frameioUrl ?? null,
-      links.finalVideoUrl ?? null,
-      links.meetingLink ?? null,
-      new Date().toISOString(),
-      refOrId,
-      refOrId
+      links.staffMasterUrl,
+      links.frameioUrl,
+      links.sharepointUrl,
+      reference
     )
     .run();
-  return findBookingByRef(refOrId);
 }
 
-export const updateBookingDeliverablesAndMeeting = updateBookingDeliverableLinks;
-
-export async function updateBookingDetailsByUser(
-  refOrId: string,
-  updates: {
-    projectTitle?: string;
-    brand?: string;
-    projectType?: string;
-    date?: string;
-    endDate?: string | null;
-    timeRange?: string;
-    location?: string;
-    isOnline?: boolean;
-    photographerRequired?: boolean;
-    bookingDetails?: string;
+export async function updateBookingDeliverablesAndMeeting(
+  reference: string,
+  data: {
+    deliverables: string | null;
+    meetingTranscriptUrl: string | null;
+    meetingNotes: string | null;
   }
-): Promise<BookingRecord | null> {
-  const existing = await findBookingByRef(refOrId);
-  if (!existing) return null;
-
+): Promise<void> {
   const db = getD1();
   await db
     .prepare(
-      `UPDATE bookings
-       SET project_title = ?,
-           brand = ?,
-           project_type = ?,
-           date = ?,
-           end_date = ?,
-           time_range = ?,
-           location = ?,
-           is_online = ?,
-           photographer_required = ?,
-           booking_details = ?,
-           status = 'Pending',
-           updated_at = ?
-       WHERE reference = ? OR id = ?`
+      "UPDATE bookings SET deliverables = ?, meeting_transcript_url = ?, meeting_notes = ? WHERE reference = ?"
     )
     .bind(
-      updates.projectTitle ?? existing.projectTitle,
-      updates.brand ?? existing.brand,
-      updates.projectType ?? existing.projectType,
-      updates.date ?? existing.date,
-      updates.endDate !== undefined ? updates.endDate : existing.endDate ?? null,
-      updates.timeRange ?? existing.timeRange,
-      updates.location ?? existing.location,
-      updates.isOnline !== undefined ? (updates.isOnline ? 1 : 0) : existing.isOnline ? 1 : 0,
-      updates.photographerRequired !== undefined
-        ? updates.photographerRequired
-          ? 1
-          : 0
-        : existing.photographerRequired
-        ? 1
-        : 0,
-      updates.bookingDetails ?? existing.bookingDetails,
-      new Date().toISOString(),
-      refOrId,
-      refOrId
+      data.deliverables,
+      data.meetingTranscriptUrl,
+      data.meetingNotes,
+      reference
     )
     .run();
+}
 
-  return findBookingByRef(refOrId);
+export async function updateBookingDetailsByUser(
+  reference: string,
+  updates: {
+    bookingDetails: string;
+    deliverables?: string;
+    date: string;
+    endDate: string;
+    timeRange: string;
+    locationMode: string;
+    locationAddress?: string;
+    photographerRequired: boolean;
+    notes?: string;
+  }
+): Promise<void> {
+  const db = getD1();
+  await db
+    .prepare(
+      `UPDATE bookings SET
+        status = 'Pending',
+        booking_details = ?,
+        deliverables = ?,
+        date = ?,
+        end_date = ?,
+        time_range = ?,
+        location_mode = ?,
+        location_address = ?,
+        photographer_required = ?,
+        notes = ?
+      WHERE reference = ?`
+    )
+    .bind(
+      updates.bookingDetails,
+      updates.deliverables || null,
+      updates.date,
+      updates.endDate,
+      updates.timeRange,
+      updates.locationMode,
+      updates.locationAddress || null,
+      updates.photographerRequired ? 1 : 0,
+      updates.notes || null,
+      reference
+    )
+    .run();
 }

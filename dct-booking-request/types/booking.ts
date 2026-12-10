@@ -1,35 +1,40 @@
 import { z } from "zod";
 
-export const CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
-export const BRANDS = ["Energy Voice", "E-FWD"] as const;
-export const BOOKING_TYPES = [
-  "Record and Edit",
-  "Record Only",
-  "Edit Only",
-] as const;
+export const BOOKING_BRANDS = ["Energy Voice", "E-FWD"] as const;
+export type BookingBrand = (typeof BOOKING_BRANDS)[number];
 
 export const EFWD_FORMATS = [
-  "Big Step FWD",
-  "FWD Thinking",
-  "Mega Moment",
-  "Cinematic Adverts",
-  "Show Floor Record",
-  "Editorial",
+  "Podcast",
+  "Editorial Video",
+  "Event Coverage",
+  "Social / Short-Form",
+  "Interview / Talking Head",
+  "Commercial / Sponsored",
 ] as const;
+export type EfwdFormat = (typeof EFWD_FORMATS)[number];
 
-export const LOCATION_MODES = ["Online Only", "Physical Location"] as const;
+export const BOOKING_CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
+export type BookingClassification = (typeof BOOKING_CLASSIFICATIONS)[number];
+
+export const BOOKING_TYPES = [
+  "Studio Shoot",
+  "Location Shoot",
+  "Remote / Teams Interview",
+  "Podcast Recording",
+  "Event Filming",
+  "Editing / Post-Production Only",
+] as const;
+export type BookingType = (typeof BOOKING_TYPES)[number];
+
+export const LOCATION_MODES = ["Physical Location", "Online Only"] as const;
+export type LocationMode = (typeof LOCATION_MODES)[number];
+
 export const BOOKING_STATUSES = [
   "Pending",
   "Approved",
-  "Rejected",
   "Amended",
+  "Rejected",
 ] as const;
-
-export type Classification = (typeof CLASSIFICATIONS)[number];
-export type Brand = (typeof BRANDS)[number];
-export type BookingType = (typeof BOOKING_TYPES)[number];
-export type EfwdFormat = (typeof EFWD_FORMATS)[number];
-export type LocationMode = (typeof LOCATION_MODES)[number];
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
 export interface AssignedStaffMember {
@@ -41,98 +46,61 @@ export interface AssignedStaffMember {
 const optionalUrlSchema = z
   .string()
   .trim()
-  .refine(
-    (val) => !val || /^https?:\/\/.+/i.test(val),
-    "Please enter a valid URL starting with http:// or https://"
-  )
   .optional()
-  .or(z.literal(""));
+  .refine((val) => !val || /^https?:\/\/.+/i.test(val), {
+    message: "Please enter a valid URL starting with http:// or https://",
+  });
 
 export const bookingFormSchema = z
   .object({
-    classification: z.enum(CLASSIFICATIONS, {
+    classification: z.enum(BOOKING_CLASSIFICATIONS, {
       required_error: "Please select Editorial or Commercial.",
     }),
-    requesterName: z
-      .string()
-      .min(2, "Requester name must be at least 2 characters.")
-      .max(100, "Requester name cannot exceed 100 characters."),
+    requesterName: z.string().trim().min(2, "Requester name is required."),
     requesterEmail: z
       .string()
-      .email("Please enter a valid company email address."),
-    brand: z.enum(BRANDS, {
-      required_error: "Please select Energy Voice or E-FWD.",
+      .trim()
+      .email("Please enter a valid email address."),
+    brand: z.enum(BOOKING_BRANDS, {
+      required_error: "Please select a brand.",
     }),
-    efwdFormat: z.string().optional(),
-    bookingType: z.enum(BOOKING_TYPES, {
-      required_error: "Please select a booking type.",
-    }),
+    efwdFormat: z.enum(EFWD_FORMATS).optional(),
+    bookingType: z.string().trim().min(2, "Please select a booking type."),
     bookingDetails: z
       .string()
-      .min(10, "Please provide full booking details (at least 10 characters).")
-      .max(2000, "Booking details cannot exceed 2000 characters."),
-    deliverables: z
-      .string()
-      .max(3000, "Deliverables cannot exceed 3000 characters.")
-      .optional(),
-    date: z.string().min(1, "Please select a start date."),
-    endDate: z.string().min(1, "Please select an end date."),
-    startTime: z.string().min(1, "Please select a start time."),
-    endTime: z.string().min(1, "Please select an end time."),
-    locationMode: z.enum(LOCATION_MODES, {
-      required_error: "Please select a location arrangement.",
-    }),
-    locationAddress: z.string().optional(),
-    locationLatitude: z.number().optional(),
-    locationLongitude: z.number().optional(),
+      .trim()
+      .min(10, "Please provide at least 10 characters of booking details."),
+    deliverables: z.string().trim().optional(),
+    date: z.string().min(1, "Start date is required."),
+    endDate: z.string().optional(),
+    startTime: z.string().min(1, "Start time is required."),
+    endTime: z.string().min(1, "End time is required."),
+    locationMode: z.enum(LOCATION_MODES),
+    locationAddress: z.string().trim().optional(),
     photographerRequired: z.boolean().default(false),
-    additionalStaff: z.array(z.string()).default([]),
+    additionalStaff: z.string().trim().optional(),
     staffMasterUrl: optionalUrlSchema,
     meetingTranscriptUrl: optionalUrlSchema,
-    meetingNotes: z
-      .string()
-      .max(15000, "Meeting notes/transcript cannot exceed 15,000 characters.")
-      .optional(),
-    notes: z.string().max(1500, "Notes cannot exceed 1500 characters.").optional(),
+    meetingNotes: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.brand === "E-FWD") {
-      if (
-        !data.efwdFormat ||
-        !(EFWD_FORMATS as readonly string[]).includes(data.efwdFormat)
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Please select an E-FWD format.",
-          path: ["efwdFormat"],
-        });
-      }
-    }
-
-    if (data.endDate < data.date) {
+    if (
+      data.locationMode === "Physical Location" &&
+      (!data.locationAddress || data.locationAddress.trim().length < 3)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "End date cannot be earlier than start date.",
+        path: ["locationAddress"],
+        message: "Please enter the physical shoot location.",
+      });
+    }
+    if (data.endDate && data.endDate < data.date) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
         path: ["endDate"],
+        message: "End date cannot be earlier than start date.",
       });
-    }
-
-    if (data.startTime && data.endTime && data.startTime >= data.endTime) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "End time must be after start time.",
-        path: ["endTime"],
-      });
-    }
-
-    if (data.locationMode === "Physical Location") {
-      if (!data.locationAddress || data.locationAddress.trim().length < 3) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Please enter or select a physical shoot address.",
-          path: ["locationAddress"],
-        });
-      }
     }
   });
 
@@ -142,11 +110,11 @@ export interface BookingSubmissionResult {
   id: string;
   reference: string;
   status: BookingStatus;
-  classification: Classification;
+  classification: BookingClassification;
   requesterName: string;
   requesterEmail: string;
-  brand: Brand;
-  efwdFormat?: string;
+  brand: BookingBrand;
+  efwdFormat?: EfwdFormat;
   bookingType: string;
   bookingDetails: string;
   deliverables?: string;
@@ -156,13 +124,13 @@ export interface BookingSubmissionResult {
   locationMode: LocationMode;
   locationAddress?: string;
   photographerRequired: boolean;
-  additionalStaff: string[];
+  additionalStaff?: string;
   assignedStaff: AssignedStaffMember[];
   staffMasterUrl?: string;
-  meetingTranscriptUrl?: string;
-  meetingNotes?: string;
   frameioUrl?: string;
   sharepointUrl?: string;
+  meetingTranscriptUrl?: string;
+  meetingNotes?: string;
   notes?: string;
   adminNotes?: string;
   createdByEmail?: string;

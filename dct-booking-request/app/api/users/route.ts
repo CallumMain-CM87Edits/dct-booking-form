@@ -1,78 +1,136 @@
-import { NextResponse } from "next/server";
-import { getCurrentUser, hashPassword, UserRole } from "@/lib/auth";
-import { listAllUsers, insertUser, updateUserPassword, deleteUserById } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionUserFromRequest, hashPassword, UserRole } from "@/lib/auth";
+import {
+  listAllUsers,
+  insertUser,
+  deleteUserById,
+  updateUserPassword,
+  findUserByEmail,
+} from "@/lib/db";
 
 export const runtime = "edge";
 
-export async function GET() {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "ADMIN") {
-    return NextResponse.json({ error: "Forbidden: Tier 1 Admin required" }, { status: 403 });
-  }
+const VALID_ROLES: UserRole[] = ["ADMIN", "AV_STAFF", "BOOKING"];
 
-  const users = await listAllUsers();
-  return NextResponse.json({ users });
+export async function GET(request: NextRequest) {
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const users = await listAllUsers();
+    return NextResponse.json({ users, currentUser: user }, { status: 200 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to load users.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
 
-export async function POST(request: Request) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "ADMIN") {
-    return NextResponse.json({ error: "Forbidden: Tier 1 Admin required" }, { status: 403 });
-  }
-
-  const { email, name, role, temporaryPassword } = await request.json();
-  if (!email || !name || !role || !temporaryPassword) {
-    return NextResponse.json({ error: "All fields are required." }, { status: 400 });
-  }
-
-  if (temporaryPassword.length < 6) {
-    return NextResponse.json({ error: "Temporary password must be at least 6 characters." }, { status: 400 });
-  }
-
-  const { hash, salt } = await hashPassword(temporaryPassword);
-
+export async function POST(request: NextRequest) {
   try {
-    await insertUser({
-      id: crypto.randomUUID(),
-      email: email.trim().toLowerCase(),
-      name: name.trim(),
-      role: role as UserRole,
-      password_hash: hash,
-      salt,
-      must_reset_password: 1,
-      created_at: new Date().toISOString(),
+    const user = await getSessionUserFromRequest(request);
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const role = body.role as UserRole;
+    const temporaryPassword =
+      typeof body.temporaryPassword === "string"
+        ? body.temporaryPassword
+        : typeof body.password === "string"
+        ? body.password
+        : "";
+
+    if (!email || !name || !VALID_ROLES.includes(role) || temporaryPassword.length < 8) {
+      return NextResponse.json(
+        {
+          error:
+            "Name, valid email, role, and a temporary password (min 8 chars) are required.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const existing = await findUserByEmail(email);
+    if (existing) {
+      return NextResponse.json(
+        { error: "A user with that email already exists." },
+        { status: 409 }
+      );
+    }
+
+    const passwordHash = await hashPassword(temporaryPassword);
+    const created = await insertUser({
+      email,
+      name,
+      role,
+      passwordHash,
+      mustChangePassword: 1,
     });
 
-    return NextResponse.json({ success: true }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "A user with that email already exists." }, { status: 409 });
+    return NextResponse.json({ user: created }, { status: 201 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to create user.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-export async function PATCH(request: Request) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser || currentUser.role !== "ADMIN") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const { userId, action, temporaryPassword } = await request.json();
-
-  if (action === "DELETE") {
-    if (userId === currentUser.id) {
-      return NextResponse.json({ error: "You cannot delete your own account." }, { status: 400 });
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const body = await request.json();
+    const userId = typeof body.userId === "string" ? body.userId : "";
+    const newPassword =
+      typeof body.newPassword === "string" ? body.newPassword : "";
+
+    if (!userId || newPassword.length < 8) {
+      return NextResponse.json(
+        { error: "User ID and a new password (min 8 chars) are required." },
+        { status: 400 }
+      );
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await updateUserPassword(userId, passwordHash, 1);
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to reset password.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user || user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("id") || "";
+
+    if (!userId) {
+      return NextResponse.json({ error: "User ID is required." }, { status: 400 });
+    }
+    if (userId === user.id) {
+      return NextResponse.json(
+        { error: "You cannot delete your own active admin account." },
+        { status: 400 }
+      );
+    }
+
     await deleteUserById(userId);
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to delete user.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  if (action === "FORCE_RESET") {
-    if (!temporaryPassword || temporaryPassword.length < 6) {
-      return NextResponse.json({ error: "Enter a temporary password (min 6 chars)." }, { status: 400 });
-    }
-    const { hash, salt } = await hashPassword(temporaryPassword);
-    await updateUserPassword(userId, hash, salt, 1);
-    return NextResponse.json({ success: true });
-  }
-
-  return NextResponse.json({ error: "Invalid action." }, { status: 400 });
 }

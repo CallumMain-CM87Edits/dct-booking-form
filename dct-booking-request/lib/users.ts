@@ -1,11 +1,13 @@
 export {
-  findUserByEmail,
-  findUserById,
+  listAllUsers as listUsers,
   listAllUsers,
-  insertUser,
-  updateUserPassword,
-  deleteUserById,
   listStaffUsers,
   listAdminEmails,
   findPhotographerEmailByName,
-} from "@/lib/db";
+  findUserByEmail,
+  findUserById,
+  insertUser,
+  updateUserPassword,
+  deleteUserById,
+} from "./db";
+export type { DbUserRecord as UserRecord } from "./db";

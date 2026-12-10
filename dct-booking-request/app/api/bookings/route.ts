@@ -1,98 +1,118 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
+import { generateBookingReference } from "@/lib/utils";
+import {
+  insertBooking,
+  listBookings,
+  findBookingByRef,
+  listStaffUsers,
+} from "@/lib/db";
 import { getSessionUserFromRequest } from "@/lib/auth";
-import { insertBooking, listBookings } from "@/lib/db";
-import { sendBookingSubmittedEmail } from "@/lib/email";
+import { notifyBookingSubmitted } from "@/lib/email";
 
 export const runtime = "edge";
 
-function generateBookingReference(): string {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(now.getUTCDate()).padStart(2, "0");
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `EV-${y}${m}${d}-${rand}`;
-}
-
-export async function GET(req: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
-    const user = await getSessionUserFromRequest(req);
+    const user = await getSessionUserFromRequest(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const bookings = await listBookings();
-    return NextResponse.json({ bookings });
-  } catch (err) {
-    console.error("[GET /api/bookings] Error:", err);
-    return NextResponse.json({ error: "Failed to load bookings" }, { status: 500 });
+    const [bookings, staffMembers] = await Promise.all([
+      listBookings(),
+      listStaffUsers(),
+    ]);
+
+    return NextResponse.json(
+      {
+        bookings,
+        staffMembers,
+        currentUser: user,
+      },
+      { status: 200 }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Database error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest) {
   try {
-    const user = await getSessionUserFromRequest(req);
+    const user = await getSessionUserFromRequest(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await req.json()) as Record<string, unknown>;
-    const projectTitle = String(body.projectTitle ?? "").trim();
-    const brand = String(body.brand ?? "Energy Voice").trim();
-    const projectType = String(body.projectType ?? "Interview / Talking Head").trim();
-    const date = String(body.date ?? "").trim();
-    const endDate = body.endDate ? String(body.endDate).trim() : null;
-    const timeRange = String(body.timeRange ?? "09:00 - 17:00").trim();
-    const location = String(body.location ?? "").trim();
-    const isOnline = Boolean(body.isOnline);
-    const photographerRequired = Boolean(body.photographerRequired);
-    const bookingDetails = String(body.bookingDetails ?? "").trim();
+    const rawBody = await request.json();
+    const validation = bookingFormSchema.safeParse(rawBody);
 
-    if (!projectTitle || !date || !bookingDetails) {
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Project title, date, and booking details are required." },
+        {
+          error: "Validation failed",
+          details: validation.error.flatten().fieldErrors,
+        },
         { status: 400 }
       );
     }
 
-    const reference = generateBookingReference();
-    const created = await insertBooking({
-      id: reference,
+    const data = validation.data;
+    const submittedAt = new Date().toISOString();
+
+    let reference = generateBookingReference(data.brand, data.date);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await findBookingByRef(reference);
+      if (!existing) break;
+      reference = generateBookingReference(data.brand, data.date);
+    }
+
+    const formattedBookingType =
+      data.brand === "E-FWD" && data.efwdFormat
+        ? `${data.efwdFormat} — ${data.bookingType}`
+        : data.bookingType;
+
+    const record: BookingSubmissionResult = {
+      id: crypto.randomUUID(),
       reference,
       status: "Pending",
-      projectTitle,
-      brand,
-      projectType,
-      date,
-      endDate,
-      timeRange,
-      location: location || (isOnline ? "Microsoft Teams" : "TBC"),
-      isOnline,
-      photographerRequired,
-      bookingDetails,
-      requesterName: user.name,
-      requesterEmail: user.email,
-    });
+      classification: data.classification,
+      requesterName: data.requesterName,
+      requesterEmail: data.requesterEmail,
+      brand: data.brand,
+      efwdFormat: data.brand === "E-FWD" ? data.efwdFormat : undefined,
+      bookingType: formattedBookingType,
+      bookingDetails: data.bookingDetails,
+      deliverables: data.deliverables?.trim() || undefined,
+      date: data.date,
+      endDate: data.endDate || data.date,
+      timeRange: `${data.startTime} - ${data.endTime}`,
+      locationMode: data.locationMode,
+      locationAddress:
+        data.locationMode === "Physical Location"
+          ? data.locationAddress
+          : undefined,
+      photographerRequired: data.photographerRequired,
+      additionalStaff: data.additionalStaff,
+      assignedStaff: [],
+      staffMasterUrl: data.staffMasterUrl?.trim() || undefined,
+      meetingTranscriptUrl: data.meetingTranscriptUrl?.trim() || undefined,
+      meetingNotes: data.meetingNotes?.trim() || undefined,
+      notes: data.notes,
+      createdByEmail: user.email,
+      submittedAt,
+    };
 
-    await sendBookingSubmittedEmail({
-      reference: created.reference,
-      projectTitle: created.projectTitle,
-      brand: created.brand,
-      projectType: created.projectType,
-      date: created.date,
-      endDate: created.endDate,
-      timeRange: created.timeRange,
-      location: created.location,
-      isOnline: created.isOnline,
-      photographerRequired: created.photographerRequired,
-      bookingDetails: created.bookingDetails,
-      requesterName: created.requesterName,
-      requesterEmail: created.requesterEmail,
-    });
+    await insertBooking(record);
+    await notifyBookingSubmitted(record, request.nextUrl.origin);
 
-    return NextResponse.json({ booking: created }, { status: 201 });
-  } catch (err) {
-    console.error("[POST /api/bookings] Error:", err);
-    return NextResponse.json({ error: "Failed to submit booking" }, { status: 500 });
+    return NextResponse.json(record, { status: 201 });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to persist booking record to D1 database.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

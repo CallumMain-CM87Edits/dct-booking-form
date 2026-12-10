@@ -1,39 +1,47 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionUserFromRequest } from "@/lib/auth";
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (
     pathname.startsWith("/login") ||
-    pathname.startsWith("/api/auth") ||
-    pathname.startsWith("/_next")
+    pathname.startsWith("/api/auth/") ||
+    pathname.startsWith("/_next") ||
+    pathname === "/robots.txt" ||
+    pathname === "/favicon.ico" ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/i.test(pathname)
   ) {
     return NextResponse.next();
   }
 
-  const sessionCookie = request.cookies.get("dct_session")?.value;
-  if (!sessionCookie) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  const user = await getSessionUserFromRequest(request);
+  if (!user) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const loginUrl = new URL("/login", request.url);
+    return NextResponse.redirect(loginUrl);
   }
 
-  try {
-    const payload = JSON.parse(atob(sessionCookie.split(".")[0]));
+  if (
+    user.mustChangePassword &&
+    !pathname.startsWith("/reset-password") &&
+    !pathname.startsWith("/api/auth/")
+  ) {
+    const resetUrl = new URL("/reset-password", request.url);
+    return NextResponse.redirect(resetUrl);
+  }
 
-    if (payload.mustResetPassword && !pathname.startsWith("/reset-password")) {
-      return NextResponse.redirect(new URL("/reset-password", request.url));
-    }
-
-    if (pathname.startsWith("/users") && payload.role !== "ADMIN") {
-      return NextResponse.redirect(new URL("/", request.url));
-    }
-  } catch {
-    return NextResponse.redirect(new URL("/login", request.url));
+  if (pathname.startsWith("/users") && user.role !== "ADMIN") {
+    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/((?!favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 };

@@ -2,16 +2,15 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/booking-form.module.css";
 
 export default function ResetPasswordPage() {
+  const router = useRouter();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
 
-  const handleReset = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -34,57 +33,126 @@ export default function ResetPasswordPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Password update failed.");
+        setError(data.error || "Failed to update password.");
+        setLoading(false);
+        return;
       }
 
       router.push("/");
       router.refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error updating password.");
-    } finally {
+    } catch {
+      setError("Network error while updating password.");
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: "440px", margin: "40px auto" }}>
-      <form className={styles.card} onSubmit={handleReset}>
-        <div className={styles.cardHeader}>
-          <div className={styles.cardTitle}>Password Reset Required</div>
-          <div className={styles.cardDescription}>
-            Set a permanent password before accessing the booking workspace
-          </div>
+    <div
+      style={{
+        maxWidth: "420px",
+        margin: "48px auto",
+        backgroundColor: "var(--color-bg-card)",
+        border: "1px solid var(--color-border)",
+        borderRadius: "8px",
+        padding: "28px",
+        boxShadow: "var(--shadow-card)",
+      }}
+    >
+      <h1 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "8px" }}>
+        Update Your Password
+      </h1>
+      <p style={{ fontSize: "13px", color: "var(--color-text-subtle)", marginBottom: "18px" }}>
+        Please choose a personal password (minimum 8 characters) before accessing the production system.
+      </p>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            padding: "10px 12px",
+            borderRadius: "4px",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "14px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div>
+          <label
+            htmlFor="new-password"
+            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+          >
+            New Password
+          </label>
+          <input
+            id="new-password"
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "14px",
+            }}
+          />
         </div>
 
-        <div className={styles.cardContent}>
-          {error && <div className={styles.errorBanner}>{error}</div>}
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.label}>New Password (min 8 characters)</label>
-            <input
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={styles.input}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.label}>Confirm New Password</label>
-            <input
-              type="password"
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={styles.input}
-            />
-          </div>
-
-          <button type="submit" className={styles.buttonPrimary} disabled={loading}>
-            {loading ? "Saving..." : "Save New Password & Continue"}
-          </button>
+        <div>
+          <label
+            htmlFor="confirm-password"
+            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+          >
+            Confirm Password
+          </label>
+          <input
+            id="confirm-password"
+            type="password"
+            required
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "14px",
+            }}
+          />
         </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            marginTop: "4px",
+            padding: "10px 16px",
+            borderRadius: "4px",
+            border: "none",
+            backgroundColor: "var(--color-primary)",
+            color: "#ffffff",
+            fontSize: "14px",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          {loading ? "Saving..." : "Save Password & Continue"}
+        </button>
       </form>
     </div>
   );
