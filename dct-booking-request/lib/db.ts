@@ -25,7 +25,7 @@ export interface DbUserRecord {
   role: UserRole;
   password_hash: string;
   salt?: string;
-  must_change_password: number;
+  must_change_password?: number;
   created_at: string;
 }
 
@@ -75,12 +75,24 @@ export async function listAllUsers(): Promise<
   Omit<DbUserRecord, "password_hash" | "salt">[]
 > {
   const db = getD1();
-  const { results } = await db
-    .prepare(
-      "SELECT id, email, name, role, must_change_password, created_at FROM users ORDER BY created_at ASC"
-    )
-    .all<Omit<DbUserRecord, "password_hash" | "salt">>();
-  return results;
+  try {
+    const { results } = await db
+      .prepare(
+        "SELECT id, email, name, role, must_change_password, created_at FROM users ORDER BY created_at ASC"
+      )
+      .all<Omit<DbUserRecord, "password_hash" | "salt">>();
+    return results;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!msg.includes("must_change_password")) throw err;
+
+    const { results } = await db
+      .prepare(
+        "SELECT id, email, name, role, created_at FROM users ORDER BY created_at ASC"
+      )
+      .all<Omit<DbUserRecord, "password_hash" | "salt" | "must_change_password">>();
+    return results.map((u) => ({ ...u, must_change_password: 0 }));
+  }
 }
 
 export async function insertUser(params: {
@@ -104,21 +116,41 @@ export async function insertUser(params: {
       : 0;
   const createdAt = new Date().toISOString();
 
-  await db
-    .prepare(
-      "INSERT INTO users (id, email, name, role, password_hash, salt, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-    )
-    .bind(
-      id,
-      normalizedEmail,
-      params.name.trim(),
-      params.role,
-      params.passwordHash,
-      saltValue,
-      mustChange,
-      createdAt
-    )
-    .run();
+  try {
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, name, role, password_hash, salt, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(
+        id,
+        normalizedEmail,
+        params.name.trim(),
+        params.role,
+        params.passwordHash,
+        saltValue,
+        mustChange,
+        createdAt
+      )
+      .run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!msg.includes("must_change_password")) throw err;
+
+    await db
+      .prepare(
+        "INSERT INTO users (id, email, name, role, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(
+        id,
+        normalizedEmail,
+        params.name.trim(),
+        params.role,
+        params.passwordHash,
+        saltValue,
+        createdAt
+      )
+      .run();
+  }
 
   return {
     id,
@@ -138,13 +170,27 @@ export async function updateUserPassword(
   const db = getD1();
   const flag = mustChangePassword ? 1 : 0;
   const saltValue = extractSaltFromHash(newPasswordHash);
-  const res = await db
-    .prepare(
-      "UPDATE users SET password_hash = ?, salt = ?, must_change_password = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
-    )
-    .bind(newPasswordHash, saltValue, flag, userIdOrEmail, userIdOrEmail)
-    .run();
-  return res.success;
+
+  try {
+    const res = await db
+      .prepare(
+        "UPDATE users SET password_hash = ?, salt = ?, must_change_password = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
+      )
+      .bind(newPasswordHash, saltValue, flag, userIdOrEmail, userIdOrEmail)
+      .run();
+    return res.success;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!msg.includes("must_change_password")) throw err;
+
+    const res = await db
+      .prepare(
+        "UPDATE users SET password_hash = ?, salt = ? WHERE id = ? OR LOWER(TRIM(email)) = LOWER(TRIM(?))"
+      )
+      .bind(newPasswordHash, saltValue, userIdOrEmail, userIdOrEmail)
+      .run();
+    return res.success;
+  }
 }
 
 export async function deleteUserById(userId: string): Promise<boolean> {
@@ -298,174 +344,4 @@ export function buildInsertBookingStatement(
       `INSERT INTO bookings (
         id, reference, status, classification, requester_name, requester_email,
         brand, efwd_format, booking_type, booking_details, deliverables,
-        date, end_date, time_range, location_mode, location_address,
-        photographer_required, additional_staff, assigned_staff,
-        staff_master_url, frameio_url, sharepoint_url,
-        meeting_transcript_url, meeting_notes, notes, admin_notes,
-        created_by_email, submitted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      record.id,
-      record.reference,
-      record.status,
-      record.classification,
-      record.requesterName,
-      record.requesterEmail,
-      record.brand,
-      record.efwdFormat || null,
-      record.bookingType,
-      record.bookingDetails,
-      record.deliverables || null,
-      record.date,
-      record.endDate || record.date,
-      record.timeRange,
-      record.locationMode,
-      record.locationAddress || null,
-      record.photographerRequired ? 1 : 0,
-      additionalStaffText,
-      JSON.stringify(record.assignedStaff || []),
-      record.staffMasterUrl || null,
-      record.frameioUrl || null,
-      record.sharepointUrl || null,
-      record.meetingTranscriptUrl || null,
-      record.meetingNotes || null,
-      record.notes || null,
-      record.adminNotes || null,
-      record.createdByEmail || null,
-      record.submittedAt
-    );
-}
-
-export async function insertBooking(
-  record: BookingSubmissionResult
-): Promise<void> {
-  const db = getD1();
-  await buildInsertBookingStatement(db, record).run();
-}
-
-export async function insertBookingsBatch(
-  records: BookingSubmissionResult[]
-): Promise<void> {
-  if (records.length === 0) return;
-  const db = getD1();
-  const statements = records.map((r) => buildInsertBookingStatement(db, r));
-  // D1 supports up to 100 statements per batch call
-  for (let i = 0; i < statements.length; i += 50) {
-    await db.batch(statements.slice(i, i + 50));
-  }
-}
-
-export async function updateBookingDecision(
-  reference: string,
-  status: BookingStatus,
-  adminNotes?: string
-): Promise<void> {
-  const db = getD1();
-  await db
-    .prepare(
-      "UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) WHERE reference = ?"
-    )
-    .bind(status, adminNotes ?? null, reference)
-    .run();
-}
-
-export async function updateBookingAssignedStaff(
-  reference: string,
-  assignedStaff: AssignedStaffMember[]
-): Promise<void> {
-  const db = getD1();
-  await db
-    .prepare("UPDATE bookings SET assigned_staff = ? WHERE reference = ?")
-    .bind(JSON.stringify(assignedStaff), reference)
-    .run();
-}
-
-export async function updateBookingDeliverableLinks(
-  reference: string,
-  links: {
-    staffMasterUrl: string | null;
-    frameioUrl: string | null;
-    sharepointUrl: string | null;
-  }
-): Promise<void> {
-  const db = getD1();
-  await db
-    .prepare(
-      "UPDATE bookings SET staff_master_url = ?, frameio_url = ?, sharepoint_url = ? WHERE reference = ?"
-    )
-    .bind(
-      links.staffMasterUrl,
-      links.frameioUrl,
-      links.sharepointUrl,
-      reference
-    )
-    .run();
-}
-
-export async function updateBookingDeliverablesAndMeeting(
-  reference: string,
-  data: {
-    deliverables: string | null;
-    meetingTranscriptUrl: string | null;
-    meetingNotes: string | null;
-  }
-): Promise<void> {
-  const db = getD1();
-  await db
-    .prepare(
-      "UPDATE bookings SET deliverables = ?, meeting_transcript_url = ?, meeting_notes = ? WHERE reference = ?"
-    )
-    .bind(
-      data.deliverables,
-      data.meetingTranscriptUrl,
-      data.meetingNotes,
-      reference
-    )
-    .run();
-}
-
-export async function updateBookingDetailsByUser(
-  reference: string,
-  updates: {
-    bookingDetails: string;
-    deliverables?: string;
-    date: string;
-    endDate: string;
-    timeRange: string;
-    locationMode: string;
-    locationAddress?: string;
-    photographerRequired: boolean;
-    notes?: string;
-  }
-): Promise<void> {
-  const db = getD1();
-  await db
-    .prepare(
-      `UPDATE bookings SET
-        status = 'Pending',
-        booking_details = ?,
-        deliverables = ?,
-        date = ?,
-        end_date = ?,
-        time_range = ?,
-        location_mode = ?,
-        location_address = ?,
-        photographer_required = ?,
-        notes = ?
-      WHERE reference = ?`
-    )
-    .bind(
-      updates.bookingDetails,
-      updates.deliverables || null,
-      updates.date,
-      updates.endDate,
-      updates.timeRange,
-      updates.locationMode,
-      updates.locationAddress || null,
-      updates.photographerRequired ? 1 : 0,
-      updates.notes || null,
-      reference
-    )
-    .run();
-}
+        date
