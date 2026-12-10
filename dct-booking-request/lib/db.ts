@@ -440,7 +440,11 @@ function coerceValueForColumn(
   }
   if (meta.notnull === 1) {
     const upperType = (meta.type || "").toUpperCase();
-    if (upperType.includes("INT") || upperType.includes("REAL") || upperType.includes("NUM")) {
+    if (
+      upperType.includes("INT") ||
+      upperType.includes("REAL") ||
+      upperType.includes("NUM")
+    ) {
       return 0;
     }
     if (meta.name.toLowerCase() === "assigned_staff") {
@@ -500,7 +504,6 @@ function buildInsertBookingStatementWithSchema(
         coerceValueForColumn(meta, candidateValues[colName]),
       ]);
     } else if (meta.notnull === 1 && meta.dflt_value === null) {
-      // Any unexpected extra NOT NULL column without a default gets a safe empty fallback
       activeEntries.push([colName, coerceValueForColumn(meta, null)]);
     }
   }
