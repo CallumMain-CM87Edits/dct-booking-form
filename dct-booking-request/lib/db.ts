@@ -49,7 +49,7 @@ let cachedBookingSchema: Map<string, BookingColumnMeta> | null = null;
 
 async function getBookingSchema(
   db: D1Database
-): Promise<Map<string, BookingColumnMeta>> {
+): Promise> {
   if (cachedBookingSchema) return cachedBookingSchema;
   try {
     const { results } = await db
@@ -68,7 +68,6 @@ async function getBookingSchema(
   }
 
   const fallbackCols = [
-    "id",
     "reference",
     "status",
     "classification",
@@ -101,6 +100,37 @@ async function getBookingSchema(
     });
   }
   return map;
+}
+
+function buildRefWhere(
+  schema: Map<string, BookingColumnMeta>,
+  reference: string
+): { sql: string; binds: unknown[] } {
+  const hasRef = schema.has("reference");
+  const hasId = schema.has("id");
+
+  if (hasRef && hasId) {
+    return {
+      sql: "WHERE reference = ? OR id = ?",
+      binds: [reference, reference],
+    };
+  }
+  if (hasRef) {
+    return {
+      sql: "WHERE reference = ?",
+      binds: [reference],
+    };
+  }
+  if (hasId) {
+    return {
+      sql: "WHERE id = ?",
+      binds: [reference],
+    };
+  }
+  return {
+    sql: "WHERE rowid = ?",
+    binds: [reference],
+  };
 }
 
 function extractSaltFromHash(passwordHash: string): string {
@@ -325,7 +355,7 @@ export async function findPhotographerEmailByName(
 }
 
 interface RawBookingRow {
-  id: string;
+  id?: string | null;
   reference?: string | null;
   status: BookingStatus;
   classification: string;
@@ -370,7 +400,7 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
   const ref = (row.reference || row.id || "").trim();
 
   return {
-    id: row.id,
+    id: (row.id || ref).trim(),
     reference: ref,
     status: row.status,
     classification: row.classification as BookingSubmissionResult["classification"],
@@ -421,13 +451,11 @@ export async function findBookingByRef(
 ): Promise<BookingSubmissionResult | null> {
   const db = getD1();
   const schema = await getBookingSchema(db);
-  const query = schema.has("reference")
-    ? "SELECT * FROM bookings WHERE reference = ? OR id = ? LIMIT 1"
-    : "SELECT * FROM bookings WHERE id = ? LIMIT 1";
-  const stmt = schema.has("reference")
-    ? db.prepare(query).bind(reference, reference)
-    : db.prepare(query).bind(reference);
-  const row = await stmt.first<RawBookingRow>();
+  const where = buildRefWhere(schema, reference);
+  const row = await db
+    .prepare(`SELECT * FROM bookings ${where.sql} LIMIT 1`)
+    .bind(...where.binds)
+    .first<RawBookingRow>();
   return row ? mapRowToBooking(row) : null;
 }
 
@@ -546,24 +574,20 @@ export async function updateBookingDecision(
 ): Promise<void> {
   const db = getD1();
   const schema = await getBookingSchema(db);
-  const whereClause = schema.has("reference")
-    ? "WHERE reference = ? OR id = ?"
-    : "WHERE id = ?";
+  const where = buildRefWhere(schema, reference);
 
   if (schema.has("admin_notes")) {
-    const stmt = db.prepare(
-      `UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) ${whereClause}`
-    );
-    await (schema.has("reference")
-      ? stmt.bind(status, adminNotes ?? null, reference, reference)
-      : stmt.bind(status, adminNotes ?? null, reference)
-    ).run();
+    await db
+      .prepare(
+        `UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) ${where.sql}`
+      )
+      .bind(status, adminNotes ?? null, ...where.binds)
+      .run();
   } else {
-    const stmt = db.prepare(`UPDATE bookings SET status = ? ${whereClause}`);
-    await (schema.has("reference")
-      ? stmt.bind(status, reference, reference)
-      : stmt.bind(status, reference)
-    ).run();
+    await db
+      .prepare(`UPDATE bookings SET status = ? ${where.sql}`)
+      .bind(status, ...where.binds)
+      .run();
   }
 }
 
@@ -573,16 +597,12 @@ export async function updateBookingAssignedStaff(
 ): Promise<void> {
   const db = getD1();
   const schema = await getBookingSchema(db);
-  const whereClause = schema.has("reference")
-    ? "WHERE reference = ? OR id = ?"
-    : "WHERE id = ?";
-  const stmt = db.prepare(
-    `UPDATE bookings SET assigned_staff = ? ${whereClause}`
-  );
-  await (schema.has("reference")
-    ? stmt.bind(JSON.stringify(assignedStaff), reference, reference)
-    : stmt.bind(JSON.stringify(assignedStaff), reference)
-  ).run();
+  const where = buildRefWhere(schema, reference);
+
+  await db
+    .prepare(`UPDATE bookings SET assigned_staff = ? ${where.sql}`)
+    .bind(JSON.stringify(assignedStaff), ...where.binds)
+    .run();
 }
 
 export async function updateBookingDeliverableLinks(
@@ -613,18 +633,10 @@ export async function updateBookingDeliverableLinks(
 
   if (updates.length === 0) return;
 
-  const whereClause = schema.has("reference")
-    ? "WHERE reference = ? OR id = ?"
-    : "WHERE id = ?";
-  if (schema.has("reference")) {
-    values.push(reference, reference);
-  } else {
-    values.push(reference);
-  }
-
+  const where = buildRefWhere(schema, reference);
   await db
-    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${whereClause}`)
-    .bind(...values)
+    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${where.sql}`)
+    .bind(...values, ...where.binds)
     .run();
 }
 
@@ -656,18 +668,10 @@ export async function updateBookingDeliverablesAndMeeting(
 
   if (updates.length === 0) return;
 
-  const whereClause = schema.has("reference")
-    ? "WHERE reference = ? OR id = ?"
-    : "WHERE id = ?";
-  if (schema.has("reference")) {
-    values.push(reference, reference);
-  } else {
-    values.push(reference);
-  }
-
+  const where = buildRefWhere(schema, reference);
   await db
-    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${whereClause}`)
-    .bind(...values)
+    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${where.sql}`)
+    .bind(...values, ...where.binds)
     .run();
 }
 
@@ -711,18 +715,10 @@ export async function updateBookingDetailsByUser(
 
   const setSql = activeEntries.map(([col]) => `${col} = ?`).join(", ");
   const values = activeEntries.map(([, val]) => val);
-
-  const whereClause = schema.has("reference")
-    ? "WHERE reference = ? OR id = ?"
-    : "WHERE id = ?";
-  if (schema.has("reference")) {
-    values.push(reference, reference);
-  } else {
-    values.push(reference);
-  }
+  const where = buildRefWhere(schema, reference);
 
   await db
-    .prepare(`UPDATE bookings SET ${setSql} ${whereClause}`)
-    .bind(...values)
+    .prepare(`UPDATE bookings SET ${setSql} ${where.sql}`)
+    .bind(...values, ...where.binds)
     .run();
 }
