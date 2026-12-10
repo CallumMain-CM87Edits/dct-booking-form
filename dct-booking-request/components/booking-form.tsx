@@ -45,6 +45,7 @@ export function BookingForm() {
       brand: "Energy Voice",
       efwdFormat: "",
       bookingType: "Record and Edit",
+      deliverables: "",
       date: getTodayISO(),
       endDate: getTodayISO(),
       startTime: "09:00",
@@ -53,6 +54,8 @@ export function BookingForm() {
       photographerRequired: false,
       additionalStaff: [],
       staffMasterUrl: "",
+      meetingTranscriptUrl: "",
+      meetingNotes: "",
       notes: "",
     },
   });
@@ -99,7 +102,10 @@ export function BookingForm() {
     const payload = {
       ...values,
       efwdFormat: values.brand === "E-FWD" ? values.efwdFormat : undefined,
+      deliverables: values.deliverables?.trim() || undefined,
       staffMasterUrl: values.staffMasterUrl?.trim() || undefined,
+      meetingTranscriptUrl: values.meetingTranscriptUrl?.trim() || undefined,
+      meetingNotes: values.meetingNotes?.trim() || undefined,
     };
 
     try {
@@ -329,6 +335,34 @@ export function BookingForm() {
         </div>
       </section>
 
+      {/* Deliverables Section */}
+      <section className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>Deliverables</h2>
+          <div className={styles.cardDescription}>
+            List expected video edits, aspect ratios, social cutdowns, audio files, or stills (Optional)
+          </div>
+        </div>
+        <div className={styles.cardContent}>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-deliverables" className={styles.label}>
+              Expected Deliverables (Optional)
+            </label>
+            <textarea
+              id="field-deliverables"
+              rows={3}
+              aria-invalid={!!errors.deliverables}
+              placeholder="e.g. 1x 3-min main interview cut (16:9), 3x 30s social reels (9:16), full podcast audio + video master..."
+              {...register("deliverables")}
+              className={`${styles.textarea} ${errors.deliverables ? styles.inputError : ""}`}
+            />
+            {errors.deliverables && (
+              <span role="alert" className={styles.errorMessage}>{errors.deliverables.message}</span>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Schedule (Multi-Day Support) */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
@@ -541,6 +575,51 @@ export function BookingForm() {
             />
             {errors.staffMasterUrl && (
               <span role="alert" className={styles.errorMessage}>{errors.staffMasterUrl.message}</span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Meeting Notes & Transcripts Section */}
+      <section className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>Meeting Notes &amp; Transcripts</h2>
+          <div className={styles.cardDescription}>
+            Link a Teams/SharePoint transcript or paste pre-production meeting notes directly (Optional)
+          </div>
+        </div>
+        <div className={styles.cardContent}>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-meetingTranscriptUrl" className={styles.label}>
+              Meeting Transcript Link (Optional)
+            </label>
+            <input
+              id="field-meetingTranscriptUrl"
+              type="url"
+              placeholder="https://dcthomson.sharepoint.com/... or Teams recap URL"
+              aria-invalid={!!errors.meetingTranscriptUrl}
+              {...register("meetingTranscriptUrl")}
+              className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
+            />
+            {errors.meetingTranscriptUrl && (
+              <span role="alert" className={styles.errorMessage}>{errors.meetingTranscriptUrl.message}</span>
+            )}
+          </div>
+
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-meetingNotes" className={styles.label}>
+              Pasted Meeting Notes / Transcript (Optional)
+            </label>
+            <textarea
+              id="field-meetingNotes"
+              rows={4}
+              aria-invalid={!!errors.meetingNotes}
+              placeholder="Paste Teams meeting summary, transcript excerpts, or key decisions from planning calls..."
+              {...register("meetingNotes")}
+              className={`${styles.textarea} ${errors.meetingNotes ? styles.inputError : ""}`}
+            />
+            {errors.meetingNotes && (
+              <span role="alert" className={styles.errorMessage}>{errors.meetingNotes.message}</span>
             )}
           </div>
         </div>

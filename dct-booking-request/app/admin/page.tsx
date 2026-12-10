@@ -188,6 +188,7 @@ export default function AdminQueuePage() {
       b.brand,
       b.bookingType,
       b.bookingDetails,
+      b.deliverables || "",
       b.locationAddress || "",
       crewNames,
     ]
@@ -221,7 +222,7 @@ export default function AdminQueuePage() {
           id="admin-queue-search"
           type="search"
           className={styles.noteInput}
-          placeholder="Search bookings by reference, requester, keyword, location, or assigned crew..."
+          placeholder="Search bookings by reference, requester, keyword, deliverables, location, or crew..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -281,6 +282,9 @@ export default function AdminQueuePage() {
                   <span className={styles.tag}>{item.brand}</span>
                   {isMultiDay && <span className={styles.tag}>Multi-Day</span>}
                   {item.staffMasterUrl && <span className={styles.tag}>Staff Master</span>}
+                  {(item.meetingNotes || item.meetingTranscriptUrl) && (
+                    <span className={styles.tag}>Meeting Notes</span>
+                  )}
                   {item.frameioUrl && <span className={styles.tag}>Frame.io</span>}
                   {item.sharepointUrl && <span className={styles.tag}>SharePoint</span>}
                 </div>
@@ -289,7 +293,7 @@ export default function AdminQueuePage() {
                     href={`/bookings/${encodeURIComponent(item.reference)}`}
                     style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}
                   >
-                    Open / Add Links &rarr;
+                    Open / Edit Details &rarr;
                   </Link>
                   <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
                     {formatStatusBadge(item.status)}
@@ -435,6 +439,15 @@ export default function AdminQueuePage() {
                     </div>
                     <div className={styles.detailsBox}>{item.bookingDetails}</div>
                   </div>
+
+                  {item.deliverables && (
+                    <div>
+                      <div className={styles.metaLabel} style={{ marginBottom: "4px" }}>
+                        Deliverables
+                      </div>
+                      <div className={styles.detailsBox}>{item.deliverables}</div>
+                    </div>
+                  )}
 
                   {item.notes && (
                     <div>

@@ -38,6 +38,13 @@ export default function BookingDetailPage() {
   const [savingLinks, setSavingLinks] = useState(false);
   const [linkFeedback, setLinkFeedback] = useState<string | null>(null);
 
+  // Deliverables & Meeting Notes / Transcripts state
+  const [deliverablesInput, setDeliverablesInput] = useState("");
+  const [transcriptUrlInput, setTranscriptUrlInput] = useState("");
+  const [meetingNotesInput, setMeetingNotesInput] = useState("");
+  const [savingScope, setSavingScope] = useState(false);
+  const [scopeFeedback, setScopeFeedback] = useState<string | null>(null);
+
   // Admin / AV Staff controls
   const [adminNotes, setAdminNotes] = useState("");
   const [savingAction, setSavingAction] = useState(false);
@@ -60,6 +67,9 @@ export default function BookingDetailPage() {
           setStaffMasterInput(data.booking.staffMasterUrl || "");
           setFrameioInput(data.booking.frameioUrl || "");
           setSharepointInput(data.booking.sharepointUrl || "");
+          setDeliverablesInput(data.booking.deliverables || "");
+          setTranscriptUrlInput(data.booking.meetingTranscriptUrl || "");
+          setMeetingNotesInput(data.booking.meetingNotes || "");
           setAdminNotes(data.booking.adminNotes || "");
           setStaffMembers(data.staffMembers || []);
           setCurrentUser(data.currentUser || null);
@@ -112,6 +122,45 @@ export default function BookingDetailPage() {
       }
     } finally {
       setSavingLinks(false);
+    }
+  };
+
+  const handleSaveScopeAndMeeting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!booking) return;
+    setSavingScope(true);
+    setScopeFeedback(null);
+
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking.reference)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_DELIVERABLES_AND_MEETING",
+          deliverables: deliverablesInput,
+          meetingTranscriptUrl: transcriptUrlInput,
+          meetingNotes: meetingNotesInput,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setScopeFeedback(data.error || "Failed to save deliverables & meeting notes.");
+      } else {
+        setBooking((prev) =>
+          prev
+            ? {
+                ...prev,
+                deliverables: data.deliverables || undefined,
+                meetingTranscriptUrl: data.meetingTranscriptUrl || undefined,
+                meetingNotes: data.meetingNotes || undefined,
+              }
+            : null
+        );
+        setScopeFeedback("Deliverables and meeting notes saved.");
+      }
+    } finally {
+      setSavingScope(false);
     }
   };
 
@@ -331,6 +380,146 @@ export default function BookingDetailPage() {
         )}
       </section>
 
+      {/* Deliverables & Meeting Notes / Transcripts */}
+      <section
+        aria-labelledby="scope-meeting-heading"
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          padding: "22px",
+          boxShadow: "var(--shadow-card)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+        }}
+      >
+        <div>
+          <h2 id="scope-meeting-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
+            Deliverables &amp; Meeting Notes / Transcripts
+          </h2>
+          <p style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
+            Track expected video/audio deliverables and link or paste planning meeting transcripts.
+          </p>
+        </div>
+
+        {booking.meetingTranscriptUrl && (
+          <div>
+            <a
+              href={booking.meetingTranscriptUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: "inline-block",
+                padding: "8px 14px",
+                borderRadius: "4px",
+                backgroundColor: "var(--color-primary-light)",
+                border: "1px solid var(--color-primary)",
+                color: "var(--color-primary)",
+                fontSize: "13px",
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              Open Linked Meeting Transcript
+              <span className="sr-only"> (opens in new tab)</span>
+            </a>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveScopeAndMeeting} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div>
+            <label htmlFor="detail-deliverables" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+              Expected Deliverables
+            </label>
+            <textarea
+              id="detail-deliverables"
+              rows={3}
+              placeholder="List expected outputs, cutdowns, aspect ratios, or masters..."
+              value={deliverablesInput}
+              onChange={(e) => setDeliverablesInput(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontFamily: "inherit",
+              }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="detail-transcript-url" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+              Meeting Transcript Link (SharePoint / Teams URL)
+            </label>
+            <input
+              id="detail-transcript-url"
+              type="url"
+              placeholder="https://dcthomson.sharepoint.com/..."
+              value={transcriptUrlInput}
+              onChange={(e) => setTranscriptUrlInput(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+              }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="detail-meeting-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+              Pasted Meeting Notes / Transcript
+            </label>
+            <textarea
+              id="detail-meeting-notes"
+              rows={5}
+              placeholder="Paste meeting notes or transcript text here..."
+              value={meetingNotesInput}
+              onChange={(e) => setMeetingNotesInput(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontFamily: "inherit",
+              }}
+            />
+          </div>
+
+          {scopeFeedback && (
+            <div role="status" aria-live="polite" style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-primary)" }}>
+              {scopeFeedback}
+            </div>
+          )}
+
+          <div>
+            <button
+              type="submit"
+              disabled={savingScope}
+              style={{
+                padding: "9px 16px",
+                borderRadius: "4px",
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {savingScope ? "Saving..." : "Save Deliverables & Meeting Notes"}
+            </button>
+          </div>
+        </form>
+      </section>
+
       {/* Production Documents & Post-Booking Deliverable Links */}
       <section
         aria-labelledby="deliverables-heading"
@@ -347,7 +536,7 @@ export default function BookingDetailPage() {
       >
         <div>
           <h2 id="deliverables-heading" style={{ fontSize: "16px", fontWeight: 600 }}>
-            Production Documents &amp; Deliverable Links
+            Production Documents &amp; Asset Folder Links
           </h2>
           <p style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
             Manage the SharePoint Staff Master Excel sheet link, Frame.io video review links, and SharePoint stills folder links.

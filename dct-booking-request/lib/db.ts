@@ -42,6 +42,7 @@ export interface D1BookingRow {
   brand: string;
   booking_type: string;
   booking_details: string;
+  deliverables: string | null;
   date: string;
   end_date: string | null;
   time_range: string;
@@ -51,6 +52,8 @@ export interface D1BookingRow {
   additional_staff: string | null;
   assigned_staff: string | null;
   staff_master_url: string | null;
+  meeting_transcript_url: string | null;
+  meeting_notes: string | null;
   frameio_url: string | null;
   sharepoint_url: string | null;
   notes: string | null;
@@ -88,6 +91,7 @@ export function mapRowToBooking(row: D1BookingRow): BookingSubmissionResult {
     brand: row.brand as BookingSubmissionResult["brand"],
     bookingType: row.booking_type as BookingSubmissionResult["bookingType"],
     bookingDetails: row.booking_details,
+    deliverables: row.deliverables || undefined,
     date: row.date,
     endDate: row.end_date || row.date,
     timeRange: row.time_range,
@@ -97,6 +101,8 @@ export function mapRowToBooking(row: D1BookingRow): BookingSubmissionResult {
     additionalStaff: staff,
     assignedStaff: assigned,
     staffMasterUrl: row.staff_master_url || undefined,
+    meetingTranscriptUrl: row.meeting_transcript_url || undefined,
+    meetingNotes: row.meeting_notes || undefined,
     frameioUrl: row.frameio_url || undefined,
     sharepointUrl: row.sharepoint_url || undefined,
     notes: row.notes || undefined,
@@ -114,10 +120,11 @@ export async function insertBooking(
     .prepare(
       `INSERT INTO bookings (
         id, reference, status, classification, requester_name, requester_email,
-        brand, booking_type, booking_details, date, end_date, time_range, location_mode,
+        brand, booking_type, booking_details, deliverables, date, end_date, time_range, location_mode,
         location_address, photographer_required, additional_staff, assigned_staff,
-        staff_master_url, frameio_url, sharepoint_url, notes, admin_notes, created_by_email, submitted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        staff_master_url, meeting_transcript_url, meeting_notes, frameio_url, sharepoint_url,
+        notes, admin_notes, created_by_email, submitted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       booking.id,
@@ -129,6 +136,7 @@ export async function insertBooking(
       booking.brand,
       booking.bookingType,
       booking.bookingDetails,
+      booking.deliverables || null,
       booking.date,
       booking.endDate || booking.date,
       booking.timeRange,
@@ -138,6 +146,8 @@ export async function insertBooking(
       JSON.stringify(booking.additionalStaff || []),
       JSON.stringify(booking.assignedStaff || []),
       booking.staffMasterUrl || null,
+      booking.meetingTranscriptUrl || null,
+      booking.meetingNotes || null,
       booking.frameioUrl || null,
       booking.sharepointUrl || null,
       booking.notes || null,
@@ -204,6 +214,30 @@ export async function updateBookingDeliverableLinks(
   return res.success;
 }
 
+export async function updateBookingDeliverablesAndMeeting(
+  reference: string,
+  data: {
+    deliverables: string | null;
+    meetingTranscriptUrl: string | null;
+    meetingNotes: string | null;
+  }
+): Promise<boolean> {
+  const db = getD1();
+  const res = await db
+    .prepare(
+      "UPDATE bookings SET deliverables = ?, meeting_transcript_url = ?, meeting_notes = ? WHERE reference = ?"
+    )
+    .bind(
+      data.deliverables,
+      data.meetingTranscriptUrl,
+      data.meetingNotes,
+      reference
+    )
+    .run();
+
+  return res.success;
+}
+
 export async function updateBookingAssignedStaff(
   reference: string,
   assignedStaff: AssignedStaffMember[]
@@ -221,6 +255,7 @@ export async function updateBookingDetailsByUser(
   reference: string,
   updates: {
     bookingDetails: string;
+    deliverables?: string;
     date: string;
     endDate: string;
     timeRange: string;
@@ -234,12 +269,13 @@ export async function updateBookingDetailsByUser(
   const res = await db
     .prepare(
       `UPDATE bookings
-       SET booking_details = ?, date = ?, end_date = ?, time_range = ?, location_mode = ?,
+       SET booking_details = ?, deliverables = ?, date = ?, end_date = ?, time_range = ?, location_mode = ?,
            location_address = ?, photographer_required = ?, notes = ?, status = 'Pending'
        WHERE reference = ?`
     )
     .bind(
       updates.bookingDetails,
+      updates.deliverables || null,
       updates.date,
       updates.endDate,
       updates.timeRange,

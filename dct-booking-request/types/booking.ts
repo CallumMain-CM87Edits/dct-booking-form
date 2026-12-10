@@ -43,7 +43,7 @@ const optionalUrlSchema = z
   .trim()
   .refine(
     (val) => !val || /^https?:\/\/.+/i.test(val),
-    "Please enter a valid SharePoint URL starting with http:// or https://"
+    "Please enter a valid URL starting with http:// or https://"
   )
   .optional()
   .or(z.literal(""));
@@ -71,6 +71,10 @@ export const bookingFormSchema = z
       .string()
       .min(10, "Please provide full booking details (at least 10 characters).")
       .max(2000, "Booking details cannot exceed 2000 characters."),
+    deliverables: z
+      .string()
+      .max(3000, "Deliverables cannot exceed 3000 characters.")
+      .optional(),
     date: z.string().min(1, "Please select a start date."),
     endDate: z.string().min(1, "Please select an end date."),
     startTime: z.string().min(1, "Please select a start time."),
@@ -84,6 +88,11 @@ export const bookingFormSchema = z
     photographerRequired: z.boolean().default(false),
     additionalStaff: z.array(z.string()).default([]),
     staffMasterUrl: optionalUrlSchema,
+    meetingTranscriptUrl: optionalUrlSchema,
+    meetingNotes: z
+      .string()
+      .max(15000, "Meeting notes/transcript cannot exceed 15,000 characters.")
+      .optional(),
     notes: z.string().max(1500, "Notes cannot exceed 1500 characters.").optional(),
   })
   .superRefine((data, ctx) => {
@@ -140,6 +149,7 @@ export interface BookingSubmissionResult {
   efwdFormat?: string;
   bookingType: string;
   bookingDetails: string;
+  deliverables?: string;
   date: string;
   endDate: string;
   timeRange: string;
@@ -149,6 +159,8 @@ export interface BookingSubmissionResult {
   additionalStaff: string[];
   assignedStaff: AssignedStaffMember[];
   staffMasterUrl?: string;
+  meetingTranscriptUrl?: string;
+  meetingNotes?: string;
   frameioUrl?: string;
   sharepointUrl?: string;
   notes?: string;

@@ -6,6 +6,7 @@ import {
   updateBookingDetailsByUser,
   updateBookingAssignedStaff,
   updateBookingDeliverableLinks,
+  updateBookingDeliverablesAndMeeting,
 } from "@/lib/db";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { listStaffUsers } from "@/lib/users";
@@ -99,6 +100,59 @@ export async function PATCH(
       }
     }
 
+    // Update Deliverables, Meeting Transcript URL, and Meeting Notes (or append via AI assistant)
+    if (
+      body.action === "UPDATE_DELIVERABLES_AND_MEETING" ||
+      body.action === "APPEND_MEETING_NOTES"
+    ) {
+      try {
+        const deliverables =
+          typeof body.deliverables === "string"
+            ? body.deliverables.trim() || null
+            : existing.deliverables || null;
+
+        const meetingTranscriptUrl =
+          body.meetingTranscriptUrl !== undefined
+            ? normalizeOptionalUrl(body.meetingTranscriptUrl)
+            : existing.meetingTranscriptUrl || null;
+
+        let meetingNotes: string | null = existing.meetingNotes || null;
+        if (body.action === "APPEND_MEETING_NOTES") {
+          const addition =
+            typeof body.meetingNotes === "string" ? body.meetingNotes.trim() : "";
+          if (addition) {
+            meetingNotes = meetingNotes
+              ? `${meetingNotes}
+
+---
+${addition}`
+              : addition;
+          }
+        } else if (typeof body.meetingNotes === "string") {
+          meetingNotes = body.meetingNotes.trim() || null;
+        }
+
+        await updateBookingDeliverablesAndMeeting(reference, {
+          deliverables,
+          meetingTranscriptUrl,
+          meetingNotes,
+        });
+
+        return NextResponse.json(
+          {
+            reference,
+            deliverables,
+            meetingTranscriptUrl,
+            meetingNotes,
+          },
+          { status: 200 }
+        );
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "Invalid input.";
+        return NextResponse.json({ error: msg }, { status: 400 });
+      }
+    }
+
     // Staff assignment action (ADMIN or AV_STAFF only)
     if (body.action === "ASSIGN_STAFF") {
       if (user.role !== "ADMIN" && user.role !== "AV_STAFF") {
@@ -141,6 +195,7 @@ export async function PATCH(
 
       await updateBookingDetailsByUser(reference, {
         bookingDetails: body.bookingDetails ?? existing.bookingDetails,
+        deliverables: body.deliverables ?? existing.deliverables,
         date: nextDate,
         endDate: nextEndDate,
         timeRange: body.timeRange ?? existing.timeRange,
