@@ -35,8 +35,25 @@ function toBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function fromHex(hex: string): Uint8Array<ArrayBuffer> {
+  const clean = hex.trim();
+  const buffer = new ArrayBuffer(Math.floor(clean.length / 2));
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
 function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
-  const padded = str.replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = str.trim().replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "===".slice((normalized.length + 3) % 4);
   const binary = atob(padded);
   const buffer = new ArrayBuffer(binary.length);
   const bytes = new Uint8Array(buffer);
@@ -44,6 +61,14 @@ function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+function decodeSalt(saltStr: string): Uint8Array<ArrayBuffer> {
+  const clean = saltStr.trim();
+  if (/^[0-9a-fA-F]+$/.test(clean) && clean.length % 2 === 0) {
+    return fromHex(clean);
+  }
+  return fromBase64Url(clean);
 }
 
 async function importHmacKey(secret: string): Promise<CryptoKey> {
@@ -193,67 +218,69 @@ export async function hashPassword(password: string): Promise<string> {
   return `pbkdf2$${iterations}$${toBase64Url(salt)}$${toBase64Url(hashBytes)}`;
 }
 
+async function derivePbkdf2(
+  password: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+  bitLength = 256
+): Promise<Uint8Array<ArrayBuffer>> {
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    bitLength
+  );
+  return new Uint8Array(derivedBits);
+}
+
 export async function verifyPassword(
   password: string,
   storedHash: string,
   legacySalt?: string
 ): Promise<boolean> {
   try {
-    if (!storedHash.startsWith("pbkdf2$")) {
-      if (legacySalt) {
-        const salt = fromBase64Url(legacySalt);
-        const keyMaterial = await crypto.subtle.importKey(
-          "raw",
-          new TextEncoder().encode(password),
-          { name: "PBKDF2" },
-          false,
-          ["deriveBits"]
-        );
-        const derivedBits = await crypto.subtle.deriveBits(
-          {
-            name: "PBKDF2",
-            salt,
-            iterations: 100000,
-            hash: "SHA-256",
-          },
-          keyMaterial,
-          256
-        );
-        return toBase64Url(new Uint8Array(derivedBits)) === storedHash;
-      }
-      return password === storedHash;
-    }
-    const parts = storedHash.split("$");
-    if (parts.length !== 3 && parts.length !== 4) return false;
-    const iterations = parts.length === 4 ? parseInt(parts[1], 10) : 100000;
-    const salt = fromBase64Url(parts.length === 4 ? parts[2] : parts[1]);
-    const expectedHash = fromBase64Url(parts.length === 4 ? parts[3] : parts[2]);
+    if (!storedHash) return false;
+    const cleanStored = storedHash.trim();
 
-    const keyMaterial = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(password),
-      { name: "PBKDF2" },
-      false,
-      ["deriveBits"]
-    );
-    const derivedBits = await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        salt,
-        iterations,
-        hash: "SHA-256",
-      },
-      keyMaterial,
-      expectedHash.length * 8
-    );
-    const actualHash = new Uint8Array(derivedBits);
-    if (actualHash.length !== expectedHash.length) return false;
+    // Format 1: pbkdf2$iterations$salt$hash (or pbkdf2$salt$hash)
+    if (cleanStored.startsWith("pbkdf2$")) {
+      const parts = cleanStored.split("$");
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      const iterations = parts.length === 4 ? parseInt(parts[1], 10) : 100000;
+      const salt = decodeSalt(parts.length === 4 ? parts[2] : parts[1]);
+      const hashPart = (parts.length === 4 ? parts[3] : parts[2]).trim();
+      const actualBytes = await derivePbkdf2(password, salt, iterations, 256);
 
-    let diff = 0;
-    for (let i = 0; i < actualHash.length; i++) {
-      diff |= actualHash[i] ^ expectedHash[i];
+      return (
+        toBase64Url(actualBytes) === hashPart.replace(/=+$/, "") ||
+        toHex(actualBytes) === hashPart.toLowerCase()
+      );
     }
-    return diff === 0;
+
+    // Format 2: Separate salt column in D1 (hex or base64/base64url)
+    if (legacySalt) {
+      const salt = decodeSalt(legacySalt);
+      const actualBytes = await derivePbkdf2(password, salt, 100000, 256);
+      const normalizedHash = cleanStored.replace(/=+$/, "");
+      return (
+        toHex(actualBytes) === cleanStored.toLowerCase() ||
+        toBase64Url(actualBytes) === normalizedHash
+      );
+    }
+
+    // Format 3: Plaintext fallback
+    return password === cleanStored;
   } catch {
     return false;
   }
