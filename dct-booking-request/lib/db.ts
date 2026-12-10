@@ -50,6 +50,27 @@ function extractSaltFromHash(passwordHash: string): string {
     .join("");
 }
 
+function normalizeAdditionalStaffFromDb(val?: string | null): string | undefined {
+  if (!val) return undefined;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed === "[]") return undefined;
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const joined = parsed
+          .map((v) => String(v).trim())
+          .filter(Boolean)
+          .join(", ");
+        return joined || undefined;
+      }
+    } catch {
+      // Fall through to raw string
+    }
+  }
+  return trimmed;
+}
+
 export async function findUserByEmail(
   email: string
 ): Promise<DbUserRecord | null> {
@@ -298,7 +319,7 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
     locationMode: row.location_mode as BookingSubmissionResult["locationMode"],
     locationAddress: row.location_address || undefined,
     photographerRequired: Boolean(row.photographer_required),
-    additionalStaff: row.additional_staff || undefined,
+    additionalStaff: normalizeAdditionalStaffFromDb(row.additional_staff),
     assignedStaff,
     staffMasterUrl: row.staff_master_url || undefined,
     frameioUrl: row.frameio_url || undefined,
