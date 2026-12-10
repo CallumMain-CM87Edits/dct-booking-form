@@ -108,9 +108,7 @@ async function sendResendEmail(params: {
     ? `<div style="max-width:600px;margin:0 auto 12px;padding:10px 14px;background:#fff8c5;border:1px solid #d4a72c;border-radius:6px;font-family:sans-serif;font-size:12px;color:#4d3800;"><strong>${escapeHtml(testBanner)}</strong></div>${params.html}`
     : params.html;
 
-  const finalText = testBanner ? `${testBanner}
-
-${params.text}` : params.text;
+  const finalText = testBanner ? `${testBanner}\n\n${params.text}` : params.text;
 
   try {
     const payload: Record<string, unknown> = {
@@ -277,8 +275,7 @@ export async function notifyBookingSubmitted(
     `Photographer Required: ${booking.photographerRequired ? "Yes" : "No"}`,
     `Details: ${booking.bookingDetails}`,
     `View Booking: ${bookingUrl}`,
-  ].join("
-");
+  ].join("\n");
 
   await sendResendEmail({
     to: recipients,
@@ -361,8 +358,7 @@ export async function notifyBookingStatusChanged(params: {
       `View Booking: ${bookingUrl}`,
     ]
       .filter(Boolean)
-      .join("
-");
+      .join("\n");
 
     await sendResendEmail({
       to: allInvitees,
@@ -397,8 +393,7 @@ export async function notifyBookingStatusChanged(params: {
       `Please review and resubmit your booking here: ${bookingUrl}`,
     ]
       .filter(Boolean)
-      .join("
-");
+      .join("\n");
 
     await sendResendEmail({
       to: submitterEmails,
@@ -463,8 +458,7 @@ export async function notifyBookingStatusChanged(params: {
       `View Booking Record: ${bookingUrl}`,
     ]
       .filter(Boolean)
-      .join("
-");
+      .join("\n");
 
     await sendResendEmail({
       to: recipients,
