@@ -20,6 +20,13 @@ function getEnv(): ResetEnv {
   }
 }
 
+function resolveBaseUrl(raw: string | undefined, fallbackOrigin?: string): string {
+  const base = (raw || fallbackOrigin || "https://evbooking.link")
+    .trim()
+    .replace(/\/+$/, "");
+  return /^https?:\/\//i.test(base) ? base : `https://${base}`;
+}
+
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) {
@@ -86,15 +93,8 @@ export async function POST(request: NextRequest) {
 
     if (user) {
       const token = await createPasswordResetToken(user.id, user.email, secret);
-      const rawBase =
-        env.APP_BASE_URL?.trim() ||
-        request.nextUrl.origin ||
-        "https://evbooking.link";
-      const normalizedBase = /^https?:\/\//i.test(rawBase)
-        ? rawBase.replace(/\/+$/, "")
-        : `https://${rawBase.replace(/\/+$/, "")}`;
-
-      const resetUrl = `${normalizedBase}/reset-password?token=${encodeURIComponent(token)}`;
+      const baseUrl = resolveBaseUrl(env.APP_BASE_URL, request.nextUrl.origin);
+      const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
       const from =
         env.RESEND_FROM_EMAIL?.trim() ||
