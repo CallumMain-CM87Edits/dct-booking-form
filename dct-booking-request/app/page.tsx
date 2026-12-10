@@ -109,7 +109,7 @@ export default function DashboardPage() {
   }, [bookings, statusFilter, brandFilter, searchQuery]);
 
   return (
-    <div style={{ maxWidth: "1280px", margin: "24px auto", padding: "0 16px" }}>
+    <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
       {/* Header Bar */}
       <div
         style={{
@@ -118,11 +118,11 @@ export default function DashboardPage() {
           justifyContent: "space-between",
           alignItems: "center",
           gap: "12px",
-          marginBottom: "20px",
+          marginBottom: "18px",
         }}
       >
         <div>
-          <h1 style={{ fontSize: "22px", fontWeight: 700, margin: 0 }}>
+          <h1 style={{ fontSize: "21px", fontWeight: 700, margin: 0 }}>
             Energy Video Production Dashboard
           </h1>
           <p
@@ -133,7 +133,7 @@ export default function DashboardPage() {
             }}
           >
             {user
-              ? `Signed in as ${user.name} (${user.role}) — All active and past shoots remain accessible for post-production review.`
+              ? `Signed in as ${user.name} (${user.role}) — All active and past shoots remain accessible for review.`
               : "Overview of Energy Voice and E-FWD production bookings"}
           </p>
         </div>
@@ -142,7 +142,7 @@ export default function DashboardPage() {
           <a
             href="/new"
             style={{
-              padding: "9px 16px",
+              padding: "8px 14px",
               borderRadius: "4px",
               backgroundColor: "var(--color-primary)",
               color: "#ffffff",
@@ -157,7 +157,7 @@ export default function DashboardPage() {
           <a
             href="/calendar"
             style={{
-              padding: "9px 14px",
+              padding: "8px 12px",
               borderRadius: "4px",
               border: "1px solid var(--color-border)",
               backgroundColor: "var(--color-bg-card)",
@@ -174,7 +174,7 @@ export default function DashboardPage() {
             <a
               href="/admin"
               style={{
-                padding: "9px 14px",
+                padding: "8px 12px",
                 borderRadius: "4px",
                 border: "1px solid var(--color-border)",
                 backgroundColor: "var(--color-bg-card)",
@@ -193,7 +193,7 @@ export default function DashboardPage() {
               <a
                 href="/bulk-upload"
                 style={{
-                  padding: "9px 14px",
+                  padding: "8px 12px",
                   borderRadius: "4px",
                   border: "1px solid var(--color-border)",
                   backgroundColor: "var(--color-bg-card)",
@@ -209,7 +209,7 @@ export default function DashboardPage() {
               <a
                 href="/users"
                 style={{
-                  padding: "9px 14px",
+                  padding: "8px 12px",
                   borderRadius: "4px",
                   border: "1px solid var(--color-border)",
                   backgroundColor: "var(--color-bg-card)",
@@ -231,9 +231,9 @@ export default function DashboardPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
           gap: "12px",
-          marginBottom: "20px",
+          marginBottom: "18px",
         }}
       >
         <div
@@ -241,13 +241,13 @@ export default function DashboardPage() {
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
             borderRadius: "8px",
-            padding: "14px 16px",
+            padding: "12px 14px",
           }}
         >
           <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
             Pending Review
           </div>
-          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
             {counts.pending}
           </div>
         </div>
@@ -257,13 +257,13 @@ export default function DashboardPage() {
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
             borderRadius: "8px",
-            padding: "14px 16px",
+            padding: "12px 14px",
           }}
         >
           <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
             Approved / In Production
           </div>
-          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
             {counts.approved}
           </div>
         </div>
@@ -273,13 +273,13 @@ export default function DashboardPage() {
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
             borderRadius: "8px",
-            padding: "14px 16px",
+            padding: "12px 14px",
           }}
         >
           <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
             Amendments Requested
           </div>
-          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
             {counts.amended}
           </div>
         </div>
@@ -289,13 +289,13 @@ export default function DashboardPage() {
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
             borderRadius: "8px",
-            padding: "14px 16px",
+            padding: "12px 14px",
           }}
         >
           <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
             Total Bookings
           </div>
-          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
             {counts.total}
           </div>
         </div>
@@ -312,7 +312,7 @@ export default function DashboardPage() {
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
           borderRadius: "8px",
-          padding: "12px 14px",
+          padding: "10px 12px",
         }}
       >
         <select
@@ -360,7 +360,8 @@ export default function DashboardPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
-            flex: "1 1 240px",
+            flex: "1 1 200px",
+            minWidth: 0,
             padding: "7px 12px",
             borderRadius: "4px",
             border: "1px solid var(--color-border)",
@@ -389,13 +390,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Bookings Table */}
+      {/* Responsive Booking Rows (Zero Horizontal Overflow) */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
           borderRadius: "8px",
-          overflowX: "auto",
+          overflow: "hidden",
           boxShadow: "var(--shadow-card)",
         }}
       >
@@ -415,89 +416,69 @@ export default function DashboardPage() {
             No bookings match the current filter.
           </div>
         ) : (
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: "13px",
-              textAlign: "left",
-            }}
-          >
-            <thead>
-              <tr
-                style={{
-                  backgroundColor: "var(--color-bg-canvas)",
-                  borderBottom: "1px solid var(--color-border)",
-                }}
-              >
-                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                  Reference
-                </th>
-                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                  Status
-                </th>
-                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                  Brand
-                </th>
-                <th style={{ padding: "10px 12px" }}>Booking &amp; Brief</th>
-                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                  Schedule &amp; Location
-                </th>
-                <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                  Requester
-                </th>
-                <th
+          <div>
+            {filteredBookings.map((booking, idx) => {
+              const statusMeta = getStatusMeta(booking.status);
+              const isMultiDay =
+                booking.endDate && booking.endDate !== booking.date;
+              const locationText =
+                booking.locationMode === "Online Only"
+                  ? "Online Only"
+                  : booking.locationAddress || "Physical Location";
+
+              return (
+                <div
+                  key={booking.reference}
                   style={{
-                    padding: "10px 12px",
-                    textAlign: "right",
-                    whiteSpace: "nowrap",
+                    padding: "14px 16px",
+                    borderBottom:
+                      idx === filteredBookings.length - 1
+                        ? "none"
+                        : "1px solid var(--color-border)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
                   }}
                 >
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBookings.map((booking) => {
-                const statusMeta = getStatusMeta(booking.status);
-                const isMultiDay =
-                  booking.endDate && booking.endDate !== booking.date;
-                const locationText =
-                  booking.locationMode === "Online Only"
-                    ? "Online Only"
-                    : booking.locationAddress || "Physical Location";
-
-                return (
-                  <tr
-                    key={booking.reference}
-                    style={{ borderBottom: "1px solid var(--color-border)" }}
+                  {/* Top Row: Reference + Status + Brand + Date/Time + Review Button */}
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
                   >
-                    <td
+                    <div
                       style={{
-                        padding: "10px 12px",
-                        fontFamily: "monospace",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        whiteSpace: "nowrap",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: "8px",
+                        minWidth: 0,
                       }}
                     >
                       <a
                         href={`/bookings/${encodeURIComponent(booking.reference)}`}
                         style={{
+                          fontFamily: "monospace",
+                          fontSize: "13px",
+                          fontWeight: 700,
                           color: "var(--color-primary)",
                           textDecoration: "underline",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {booking.reference}
                       </a>
-                    </td>
-                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+
                       <span
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "4px",
-                          padding: "3px 9px",
+                          padding: "2px 9px",
                           borderRadius: "999px",
                           fontSize: "11px",
                           fontWeight: 700,
@@ -510,103 +491,52 @@ export default function DashboardPage() {
                         <span>{statusMeta.symbol}</span>
                         <span>{statusMeta.label}</span>
                       </span>
-                    </td>
-                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                      <div style={{ fontWeight: 600 }}>{booking.brand}</div>
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--color-text-subtle)",
-                        }}
-                      >
-                        {booking.classification}
-                      </div>
-                    </td>
-                    <td
-                      style={{
-                        padding: "10px 12px",
-                        minWidth: "220px",
-                        maxWidth: "340px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={booking.bookingType}
-                      >
-                        {booking.bookingType}
-                      </div>
-                      <div
+
+                      <span
                         style={{
                           fontSize: "12px",
-                          color: "var(--color-text-subtle)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
+                          fontWeight: 600,
+                          padding: "2px 8px",
+                          borderRadius: "4px",
+                          backgroundColor: "var(--color-bg-canvas)",
+                          border: "1px solid var(--color-border)",
                           whiteSpace: "nowrap",
                         }}
-                        title={booking.bookingDetails}
                       >
-                        {booking.bookingDetails}
-                      </div>
-                    </td>
-                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                      <div style={{ fontWeight: 500 }}>
+                        {booking.brand} · {booking.classification}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        marginLeft: "auto",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: "var(--color-text-main)",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {formatDisplayDate(booking.date)}
                         {isMultiDay
                           ? ` → ${formatDisplayDate(booking.endDate)}`
                           : ""}{" "}
-                        <span
-                          style={{
-                            fontSize: "11px",
-                            color: "var(--color-text-subtle)",
-                          }}
-                        >
+                        <span style={{ color: "var(--color-text-subtle)" }}>
                           ({booking.timeRange})
                         </span>
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--color-text-subtle)",
-                          maxWidth: "210px",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={locationText}
-                      >
-                        {locationText}
-                      </div>
-                    </td>
-                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
-                      <div style={{ fontWeight: 500 }}>
-                        {booking.requesterName}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--color-text-subtle)",
-                        }}
-                      >
-                        {booking.requesterEmail}
-                      </div>
-                    </td>
-                    <td
-                      style={{
-                        padding: "10px 12px",
-                        textAlign: "right",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
+                      </span>
+
                       <a
                         href={`/bookings/${encodeURIComponent(booking.reference)}`}
                         style={{
                           display: "inline-block",
-                          padding: "5px 10px",
+                          padding: "5px 11px",
                           borderRadius: "4px",
                           border: "1px solid var(--color-border)",
                           backgroundColor: "var(--color-bg-canvas)",
@@ -614,16 +544,55 @@ export default function DashboardPage() {
                           fontSize: "12px",
                           fontWeight: 600,
                           textDecoration: "none",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         Review &rarr;
                       </a>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    </div>
+                  </div>
+
+                  {/* Middle Row: Booking Type & Brief */}
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ fontSize: "13px", fontWeight: 700 }}>
+                      {booking.bookingType}:{" "}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "13px",
+                        color: "var(--color-text-subtle)",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {booking.bookingDetails.length > 160
+                        ? `${booking.bookingDetails.slice(0, 160)}…`
+                        : booking.bookingDetails}
+                    </span>
+                  </div>
+
+                  {/* Bottom Metadata Row: Location & Requester */}
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      fontSize: "12px",
+                      color: "var(--color-text-subtle)",
+                    }}
+                  >
+                    <span>
+                      <strong>Location:</strong> {locationText}
+                    </span>
+                    <span>
+                      <strong>Requester:</strong> {booking.requesterName} (
+                      {booking.requesterEmail})
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>
