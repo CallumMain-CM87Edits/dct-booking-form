@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const BOOKING_BRANDS = ["Energy Voice", "E-FWD"] as const;
+export const BRANDS = BOOKING_BRANDS;
 export type BookingBrand = (typeof BOOKING_BRANDS)[number];
 
 export const EFWD_FORMATS = [
@@ -14,6 +15,7 @@ export const EFWD_FORMATS = [
 export type EfwdFormat = (typeof EFWD_FORMATS)[number];
 
 export const BOOKING_CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
+export const CLASSIFICATIONS = BOOKING_CLASSIFICATIONS;
 export type BookingClassification = (typeof BOOKING_CLASSIFICATIONS)[number];
 
 export const BOOKING_TYPES = [
