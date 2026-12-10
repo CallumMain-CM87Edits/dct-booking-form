@@ -1,435 +1,419 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import styles from "./calendar.module.css";
-import { BookingSubmissionResult, AssignedStaffMember } from "@/types/booking";
-import { SessionUser } from "@/lib/auth";
+import React, { useEffect, useMemo, useState } from "react";
+import { BookingSubmissionResult } from "@/types/booking";
+import { getStatusMeta } from "@/lib/utils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function toISODate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function toIsoDate(year: number, monthZeroIndexed: number, day: number): string {
+  const y = String(year);
+  const m = String(monthZeroIndexed + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function getStatusSymbol(status: BookingSubmissionResult["status"]): string {
-  switch (status) {
-    case "Approved":
-      return "✓";
-    case "Amended":
-      return "✎";
-    case "Rejected":
-      return "✕";
-    default:
-      return "◷";
-  }
-}
-
-export default function ProductionCalendarPage() {
+export default function CalendarPage() {
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
-  const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
-  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
 
-  const [viewDate, setViewDate] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-
-  const [selectedRef, setSelectedRef] = useState<string | null>(null);
-  const [savingStaff, setSavingStaff] = useState(false);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/bookings", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setBookings(data.bookings || []);
-        setStaffMembers(data.staffMembers || []);
-        setCurrentUser(data.currentUser || null);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  const now = new Date();
+  const [currentYear, setCurrentYear] = useState(now.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(now.getMonth()); // 0-11
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    fetch("/api/bookings")
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || "Failed to load calendar bookings.");
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        const items: BookingSubmissionResult[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data.bookings)
+          ? data.bookings
+          : [];
+        setBookings(items);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof Error ? err.message : "Error loading schedule."
+        );
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const canAssignStaff =
-    currentUser?.role === "ADMIN" || currentUser?.role === "AV_STAFF";
-
-  const selectedBooking =
-    bookings.find((b) => b.reference === selectedRef) || null;
-
-  const handleToggleStaff = async (
-    booking: BookingSubmissionResult,
-    member: AssignedStaffMember
-  ) => {
-    if (!canAssignStaff) return;
-
-    const current = booking.assignedStaff || [];
-    const exists = current.some((s) => s.id === member.id);
-    const updated = exists
-      ? current.filter((s) => s.id !== member.id)
-      : [...current, member];
-
-    setSavingStaff(true);
-    try {
-      const res = await fetch(
-        `/api/bookings/${encodeURIComponent(booking.reference)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "ASSIGN_STAFF",
-            assignedStaff: updated,
-          }),
-        }
-      );
-
-      if (res.ok) {
-        setBookings((prev) =>
-          prev.map((b) =>
-            b.reference === booking.reference
-              ? { ...b, assignedStaff: updated }
-              : b
-          )
-        );
-      }
-    } finally {
-      setSavingStaff(false);
+  const handlePrevMonth = () => {
+    if (currentMonth === 0) {
+      setCurrentYear((y) => y - 1);
+      setCurrentMonth(11);
+    } else {
+      setCurrentMonth((m) => m - 1);
     }
   };
 
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
-  const firstDayOfMonth = new Date(year, month, 1);
-  const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
-  const gridStart = new Date(year, month, 1 - startOffset);
+  const handleNextMonth = () => {
+    if (currentMonth === 11) {
+      setCurrentYear((y) => y + 1);
+      setCurrentMonth(0);
+    } else {
+      setCurrentMonth((m) => m + 1);
+    }
+  };
 
-  const days: Date[] = [];
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(gridStart);
-    d.setDate(gridStart.getDate() + i);
-    days.push(d);
-  }
-  if (days[35].getMonth() !== month) {
-    days.splice(35, 7);
-  }
+  const handleToday = () => {
+    const today = new Date();
+    setCurrentYear(today.getFullYear());
+    setCurrentMonth(today.getMonth());
+  };
 
-  const todayISO = toISODate(new Date());
+  const monthTitle = new Date(currentYear, currentMonth, 1).toLocaleDateString(
+    "en-GB",
+    { month: "long", year: "numeric" }
+  );
 
-  const visibleBookings = showRejected
-    ? bookings
-    : bookings.filter((b) => b.status !== "Rejected");
+  const todayIso = toIsoDate(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
 
-  const getBookingsForDay = (isoDate: string) => {
-    return visibleBookings.filter((b) => {
+  // Build calendar cells (Monday-first grid)
+  const calendarCells = useMemo(() => {
+    const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = (firstDayOfMonth + 6) % 7; // Convert to Mon=0..Sun=6
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+    const cells: { isoDate: string | null; dayNumber: number | null }[] = [];
+    for (let i = 0; i < leadingBlanks; i++) {
+      cells.push({ isoDate: null, dayNumber: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({
+        isoDate: toIsoDate(currentYear, currentMonth, d),
+        dayNumber: d,
+      });
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push({ isoDate: null, dayNumber: null });
+    }
+    return cells;
+  }, [currentYear, currentMonth]);
+
+  // Include ALL dates in the month (past, today, and future) without hiding past shoots
+  const bookingsByDay = useMemo(() => {
+    const map: Record<string, BookingSubmissionResult[]> = {};
+    for (const b of bookings) {
+      if (!showRejected && b.status === "Rejected") continue;
       const start = b.date;
-      const end = b.endDate || b.date;
-      return isoDate >= start && isoDate <= end;
-    });
-  };
+      const end = b.endDate && b.endDate >= b.date ? b.endDate : b.date;
+      if (!start) continue;
 
-  const getPillClass = (status: BookingSubmissionResult["status"]) => {
-    switch (status) {
-      case "Approved":
-        return styles.eventPillApproved;
-      case "Amended":
-        return styles.eventPillAmended;
-      case "Rejected":
-        return styles.eventPillRejected;
-      default:
-        return styles.eventPillPending;
+      for (const cell of calendarCells) {
+        if (!cell.isoDate) continue;
+        if (cell.isoDate >= start && cell.isoDate <= end) {
+          if (!map[cell.isoDate]) map[cell.isoDate] = [];
+          map[cell.isoDate].push(b);
+        }
+      }
     }
-  };
-
-  const prevMonth = () => setViewDate(new Date(year, month - 1, 1));
-  const nextMonth = () => setViewDate(new Date(year, month + 1, 1));
-  const goToday = () => {
-    const now = new Date();
-    setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
-  };
-
-  const monthTitle = viewDate.toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-  });
+    return map;
+  }, [bookings, calendarCells, showRejected]);
 
   return (
-    <div className={styles.wrapper}>
-      <div className={styles.topBar}>
+    <div style={{ maxWidth: "1260px", margin: "24px auto", padding: "0 16px" }}>
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
         <div>
-          <h1 className={styles.title}>Production Schedule Calendar</h1>
-          <p className={styles.subtitle}>
-            Select any booking to view shoot details{canAssignStaff ? " and assign production staff." : "."}
+          <h1 style={{ fontSize: "22px", fontWeight: 700, margin: 0 }}>
+            Production Schedule Calendar
+          </h1>
+          <p
+            style={{
+              fontSize: "13px",
+              color: "var(--color-text-subtle)",
+              margin: "4px 0 0",
+            }}
+          >
+            All past, active, and upcoming shoots remain visible on the calendar for review and approval tracking.
           </p>
         </div>
 
-        <div className={styles.controls} role="group" aria-label="Calendar month navigation">
-          <button type="button" className={styles.navBtn} onClick={prevMonth}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "12px",
+              marginRight: "6px",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={showRejected}
+              onChange={(e) => setShowRejected(e.target.checked)}
+            />
+            Show Rejected
+          </label>
+
+          <button
+            type="button"
+            onClick={handlePrevMonth}
+            style={{
+              padding: "7px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
             &larr; Prev
           </button>
-          <span className={styles.monthLabel} aria-live="polite">{monthTitle}</span>
-          <button type="button" className={styles.navBtn} onClick={nextMonth}>
-            Next &rarr;
-          </button>
-          <button type="button" className={styles.navBtn} onClick={goToday}>
+
+          <button
+            type="button"
+            onClick={handleToday}
+            style={{
+              padding: "7px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
             Today
           </button>
+
+          <button
+            type="button"
+            onClick={handleNextMonth}
+            style={{
+              padding: "7px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Next &rarr;
+          </button>
+
+          <a
+            href="/new"
+            style={{
+              padding: "8px 14px",
+              borderRadius: "4px",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
+          >
+            + New Booking
+          </a>
         </div>
       </div>
 
-      <div className={styles.legendRow}>
-        <div className={styles.legendGroup} aria-label="Booking status legend">
-          <span className={`${styles.legendItem} ${styles.eventPillApproved}`}>
-            ✓ Approved
-          </span>
-          <span className={`${styles.legendItem} ${styles.eventPillPending}`}>
-            ◷ Pending
-          </span>
-          <span className={`${styles.legendItem} ${styles.eventPillAmended}`}>
-            ✎ Amended
-          </span>
-          {showRejected && (
-            <span className={`${styles.legendItem} ${styles.eventPillRejected}`}>
-              ✕ Rejected
-            </span>
-          )}
-        </div>
+      {/* Month Banner */}
+      <div
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px 8px 0 0",
+          padding: "12px 16px",
+          fontSize: "17px",
+          fontWeight: 700,
+          borderBottom: "none",
+        }}
+      >
+        {monthTitle}
+      </div>
 
-        <label
-          htmlFor="calendar-show-rejected"
+      {error && (
+        <div
+          role="alert"
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            cursor: "pointer",
-            color: "var(--color-text-subtle)",
+            padding: "12px",
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            fontSize: "13px",
             fontWeight: 600,
           }}
         >
-          <input
-            id="calendar-show-rejected"
-            type="checkbox"
-            checked={showRejected}
-            onChange={(e) => setShowRejected(e.target.checked)}
-          />
-          Show Rejected
-        </label>
-      </div>
-
-      {selectedBooking && (
-        <section
-          aria-label={`Selected booking details for ${selectedBooking.reference}`}
-          aria-live="polite"
-          className={styles.detailCard}
-        >
-          <div className={styles.detailHeader}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <Link
-                href={`/bookings/${encodeURIComponent(selectedBooking.reference)}`}
-                style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--color-primary)", fontSize: "15px", textDecoration: "underline" }}
-              >
-                {selectedBooking.reference}
-              </Link>
-              <span style={{ fontSize: "12px", fontWeight: 600, padding: "2px 8px", borderRadius: "3px", backgroundColor: "var(--color-primary-light)", color: "var(--color-primary)" }}>
-                {selectedBooking.brand} &bull; {getStatusSymbol(selectedBooking.status)} {selectedBooking.status}
-              </span>
-            </div>
-
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <Link
-                href={`/bookings/${encodeURIComponent(selectedBooking.reference)}`}
-                className={styles.navBtn}
-                style={{ textDecoration: "none" }}
-              >
-                Full Page &amp; Deliverable Links &rarr;
-              </Link>
-              <button
-                type="button"
-                className={styles.navBtn}
-                onClick={() => setSelectedRef(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.detailGrid}>
-            <div>
-              <div className={styles.metaLabel}>Dates</div>
-              <div className={styles.metaValue}>
-                {selectedBooking.endDate && selectedBooking.endDate !== selectedBooking.date
-                  ? `${selectedBooking.date} to ${selectedBooking.endDate}`
-                  : selectedBooking.date}
-              </div>
-            </div>
-            <div>
-              <div className={styles.metaLabel}>Time Window</div>
-              <div className={styles.metaValue}>{selectedBooking.timeRange}</div>
-            </div>
-            <div>
-              <div className={styles.metaLabel}>Type</div>
-              <div className={styles.metaValue}>{selectedBooking.bookingType}</div>
-            </div>
-            <div>
-              <div className={styles.metaLabel}>Requester</div>
-              <div className={styles.metaValue}>{selectedBooking.requesterName}</div>
-            </div>
-            <div>
-              <div className={styles.metaLabel}>Location</div>
-              <div className={styles.metaValue}>
-                {selectedBooking.locationMode === "Online Only"
-                  ? "Online Only"
-                  : selectedBooking.locationAddress || "Physical Location"}
-              </div>
-            </div>
-            <div>
-              <div className={styles.metaLabel}>Photographer</div>
-              <div className={styles.metaValue}>
-                {selectedBooking.photographerRequired ? "Required" : "Not Required"}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className={styles.metaLabel} style={{ marginBottom: "4px" }}>
-              Booking Details
-            </div>
-            <div
-              style={{
-                backgroundColor: "var(--color-bg-canvas)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "4px",
-                padding: "10px",
-                fontSize: "13px",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {selectedBooking.bookingDetails}
-            </div>
-          </div>
-
-          <div>
-            <div className={styles.metaLabel}>
-              {canAssignStaff
-                ? "Assign Production Staff (Toggle Checkboxes)"
-                : "Assigned Production Staff"}
-            </div>
-
-            {canAssignStaff ? (
-              staffMembers.length === 0 ? (
-                <p style={{ fontSize: "13px", color: "var(--color-text-subtle)", marginTop: "4px" }}>
-                  No Admin or AV Staff users found. Create staff accounts under Manage Users.
-                </p>
-              ) : (
-                <div className={styles.staffList}>
-                  {staffMembers.map((member) => {
-                    const isAssigned = (selectedBooking.assignedStaff || []).some(
-                      (s) => s.id === member.id
-                    );
-                    return (
-                      <label
-                        key={member.id}
-                        className={`${styles.staffChip} ${
-                          isAssigned ? styles.staffChipActive : ""
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isAssigned}
-                          disabled={savingStaff}
-                          onChange={() => handleToggleStaff(selectedBooking, member)}
-                        />
-                        {member.name}
-                      </label>
-                    );
-                  })}
-                </div>
-              )
-            ) : (
-              <div className={styles.metaValue} style={{ marginTop: "4px" }}>
-                {selectedBooking.assignedStaff && selectedBooking.assignedStaff.length > 0
-                  ? selectedBooking.assignedStaff.map((s) => s.name).join(", ")
-                  : "No staff assigned yet"}
-              </div>
-            )}
-          </div>
-        </section>
+          {error}
+        </div>
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: "40px", color: "var(--color-text-subtle)" }}>
-          Loading production calendar...
+        <div
+          style={{
+            padding: "24px",
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "0 0 8px 8px",
+            fontSize: "14px",
+          }}
+        >
+          Loading calendar schedule...
         </div>
       ) : (
-        <div className={styles.calendarGrid} role="region" aria-label={`Schedule grid for ${monthTitle}`}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+            borderLeft: "1px solid var(--color-border)",
+            borderTop: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-card)",
+            borderRadius: "0 0 8px 8px",
+            overflow: "hidden",
+          }}
+        >
+          {/* Weekday Headers */}
           {WEEKDAYS.map((day) => (
-            <div key={day} className={styles.dayHeader}>
+            <div
+              key={day}
+              style={{
+                padding: "8px 10px",
+                fontSize: "12px",
+                fontWeight: 700,
+                backgroundColor: "var(--color-bg-canvas)",
+                borderRight: "1px solid var(--color-border)",
+                borderBottom: "1px solid var(--color-border)",
+              }}
+            >
               {day}
             </div>
           ))}
 
-          {days.map((dayObj) => {
-            const iso = toISODate(dayObj);
-            const inMonth = dayObj.getMonth() === month;
-            const isToday = iso === todayISO;
-            const dayEvents = getBookingsForDay(iso);
+          {/* Day Cells */}
+          {calendarCells.map((cell, idx) => {
+            const dayBookings = cell.isoDate ? bookingsByDay[cell.isoDate] || [] : [];
+            const isToday = cell.isoDate === todayIso;
 
             return (
               <div
-                key={iso}
-                className={`${styles.dayCell} ${
-                  !inMonth ? styles.dayCellOutside : ""
-                } ${isToday ? styles.dayCellToday : ""}`}
+                key={idx}
+                style={{
+                  minHeight: "124px",
+                  padding: "6px",
+                  borderRight: "1px solid var(--color-border)",
+                  borderBottom: "1px solid var(--color-border)",
+                  backgroundColor: cell.isoDate
+                    ? isToday
+                      ? "rgba(0, 90, 158, 0.06)"
+                      : "var(--color-bg-card)"
+                    : "var(--color-bg-canvas)",
+                }}
               >
-                <div
-                  className={`${styles.dayNumber} ${
-                    isToday ? styles.dayNumberToday : ""
-                  }`}
-                >
-                  {dayObj.getDate()}
-                </div>
-
-                {dayEvents.map((ev) => {
-                  const isMulti = ev.endDate && ev.endDate !== ev.date;
-                  let dayTag = "";
-                  if (isMulti) {
-                    if (iso === ev.date) dayTag = " (Start)";
-                    else if (iso === ev.endDate) dayTag = " (End)";
-                    else dayTag = " (Cont.)";
-                  }
-                  const crewNames =
-                    ev.assignedStaff && ev.assignedStaff.length > 0
-                      ? ev.assignedStaff.map((s) => s.name.split(" ")[0]).join(", ")
-                      : "Unassigned";
-
-                  return (
-                    <button
-                      key={`${ev.reference}-${iso}`}
-                      type="button"
-                      onClick={() => setSelectedRef(ev.reference)}
-                      aria-label={`${ev.reference} ${ev.brand} (${ev.status}) on ${iso}, ${ev.timeRange}`}
-                      className={`${styles.eventPill} ${getPillClass(ev.status)}`}
-                      title={`${ev.reference} (${ev.status}): ${ev.bookingDetails}`}
+                {cell.dayNumber !== null && (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: isToday ? 800 : 600,
+                        color: isToday
+                          ? "var(--color-primary)"
+                          : "var(--color-text-main)",
+                      }}
                     >
-                      <span className={styles.eventTitle}>
-                        {getStatusSymbol(ev.status)} {ev.brand}{dayTag}
+                      {cell.dayNumber}
+                    </span>
+                    {isToday && (
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 700,
+                          padding: "1px 6px",
+                          borderRadius: "999px",
+                          backgroundColor: "var(--color-primary)",
+                          color: "#ffffff",
+                        }}
+                      >
+                        Today
                       </span>
-                      <span className={styles.eventSub}>
-                        {ev.timeRange} &bull; {crewNames}
-                      </span>
-                    </button>
-                  );
-                })}
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  {dayBookings.map((b) => {
+                    const meta = getStatusMeta(b.status);
+                    return (
+                      <a
+                        key={`${b.reference}-${cell.isoDate}`}
+                        href={`/bookings/${encodeURIComponent(b.reference)}`}
+                        title={`${b.reference} — ${b.brand} (${b.bookingType}) [${b.status}]`}
+                        style={{
+                          display: "block",
+                          padding: "4px 6px",
+                          borderRadius: "4px",
+                          backgroundColor: meta.bgVar,
+                          border: `1px solid ${meta.borderVar}`,
+                          color: meta.textVar,
+                          textDecoration: "none",
+                          fontSize: "11px",
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        <div style={{ fontWeight: 700 }}>
+                          {meta.symbol} {b.reference}
+                        </div>
+                        <div
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {b.brand} · {b.bookingType}
+                        </div>
+                        <div style={{ opacity: 0.85 }}>{b.timeRange}</div>
+                      </a>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
