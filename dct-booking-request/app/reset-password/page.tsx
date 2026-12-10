@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
-export default function ResetPasswordPage() {
+function ResetPasswordForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token") || "";
+
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +31,7 @@ export default function ResetPasswordPage() {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ newPassword }),
+        body: JSON.stringify({ newPassword, token }),
       });
 
       const data = await res.json();
@@ -61,8 +64,15 @@ export default function ResetPasswordPage() {
       <h1 style={{ fontSize: "20px", fontWeight: 700, marginBottom: "8px" }}>
         Update Your Password
       </h1>
-      <p style={{ fontSize: "13px", color: "var(--color-text-subtle)", marginBottom: "18px" }}>
-        Please choose a personal password (minimum 8 characters) before accessing the production system.
+      <p
+        style={{
+          fontSize: "13px",
+          color: "var(--color-text-subtle)",
+          marginBottom: "18px",
+        }}
+      >
+        Please choose a personal password (minimum 8 characters) to access the
+        Energy Video Production System.
       </p>
 
       {error && (
@@ -83,11 +93,19 @@ export default function ResetPasswordPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+      >
         <div>
           <label
             htmlFor="new-password"
-            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+            style={{
+              display: "block",
+              fontSize: "13px",
+              fontWeight: 600,
+              marginBottom: "4px",
+            }}
           >
             New Password
           </label>
@@ -113,7 +131,12 @@ export default function ResetPasswordPage() {
         <div>
           <label
             htmlFor="confirm-password"
-            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}
+            style={{
+              display: "block",
+              fontSize: "13px",
+              fontWeight: 600,
+              marginBottom: "4px",
+            }}
           >
             Confirm Password
           </label>
@@ -155,5 +178,19 @@ export default function ResetPasswordPage() {
         </button>
       </form>
     </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ maxWidth: "420px", margin: "48px auto", textAlign: "center" }}>
+          Loading...
+        </div>
+      }
+    >
+      <ResetPasswordForm />
+    </Suspense>
   );
 }
