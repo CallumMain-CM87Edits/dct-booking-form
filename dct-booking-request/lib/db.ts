@@ -47,9 +47,7 @@ export function getD1(): D1Database {
 
 let cachedBookingSchema: Map<string, BookingColumnMeta> | null = null;
 
-async function getBookingSchema(
-  db: D1Database
-): Promise> {
+async function getBookingSchema(db: D1Database): Promise<Map<string, BookingColumnMeta>> {
   if (cachedBookingSchema) return cachedBookingSchema;
   try {
     const { results } = await db
@@ -102,10 +100,7 @@ async function getBookingSchema(
   return map;
 }
 
-function buildRefWhere(
-  schema: Map<string, BookingColumnMeta>,
-  reference: string
-): { sql: string; binds: unknown[] } {
+function buildRefWhere(schema: Map<string, BookingColumnMeta>, reference: string): { sql: string; binds: unknown[] } {
   const hasRef = schema.has("reference");
   const hasId = schema.has("id");
 
@@ -166,9 +161,7 @@ function normalizeAdditionalStaffFromDb(val?: string | null): string | undefined
   return trimmed;
 }
 
-export async function findUserByEmail(
-  email: string
-): Promise<DbUserRecord | null> {
+export async function findUserByEmail(email: string): Promise<DbUserRecord | null> {
   const db = getD1();
   const normalized = email.trim().toLowerCase();
   const row = await db
@@ -187,9 +180,7 @@ export async function findUserById(id: string): Promise<DbUserRecord | null> {
   return row || null;
 }
 
-export async function listAllUsers(): Promise<
-  Omit<DbUserRecord, "password_hash" | "salt">[]
-> {
+export async function listAllUsers(): Promise<Omit<DbUserRecord, "password_hash" | "salt">[]> {
   const db = getD1();
   try {
     const { results } = await db
@@ -338,9 +329,7 @@ export async function listAdminEmails(): Promise<string[]> {
     .filter((e): e is string => Boolean(e));
 }
 
-export async function findPhotographerEmailByName(
-  fullName: string = "Eve Conroy"
-): Promise<string | null> {
+export async function findPhotographerEmailByName(fullName: string = "Eve Conroy"): Promise<string | null> {
   const db = getD1();
   const row = await db
     .prepare(
@@ -446,9 +435,7 @@ export async function listBookings(): Promise<BookingSubmissionResult[]> {
   return results.map(mapRowToBooking);
 }
 
-export async function findBookingByRef(
-  reference: string
-): Promise<BookingSubmissionResult | null> {
+export async function findBookingByRef(reference: string): Promise<BookingSubmissionResult | null> {
   const db = getD1();
   const schema = await getBookingSchema(db);
   const where = buildRefWhere(schema, reference);
@@ -459,10 +446,7 @@ export async function findBookingByRef(
   return row ? mapRowToBooking(row) : null;
 }
 
-function coerceValueForColumn(
-  meta: BookingColumnMeta,
-  rawVal: unknown
-): unknown {
+function coerceValueForColumn(meta: BookingColumnMeta, rawVal: unknown): unknown {
   if (rawVal !== null && rawVal !== undefined) {
     return rawVal;
   }
@@ -545,17 +529,13 @@ function buildInsertBookingStatementWithSchema(
     .bind(...values);
 }
 
-export async function insertBooking(
-  record: BookingSubmissionResult
-): Promise<void> {
+export async function insertBooking(record: BookingSubmissionResult): Promise<void> {
   const db = getD1();
   const schema = await getBookingSchema(db);
   await buildInsertBookingStatementWithSchema(db, schema, record).run();
 }
 
-export async function insertBookingsBatch(
-  records: BookingSubmissionResult[]
-): Promise<void> {
+export async function insertBookingsBatch(records: BookingSubmissionResult[]): Promise<void> {
   if (records.length === 0) return;
   const db = getD1();
   const schema = await getBookingSchema(db);
