@@ -30,7 +30,6 @@ export default function BookingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Editable fields
   const [statusInput, setStatusInput] = useState<BookingStatus>("Pending");
   const [adminNotesInput, setAdminNotesInput] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
