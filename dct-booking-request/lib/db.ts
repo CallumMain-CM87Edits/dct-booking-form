@@ -29,6 +29,13 @@ export interface DbUserRecord {
   created_at: string;
 }
 
+interface BookingColumnMeta {
+  name: string;
+  type: string;
+  notnull: number;
+  dflt_value: string | null;
+}
+
 export function getD1(): D1Database {
   const ctx = getRequestContext();
   const env = ctx.env as { DB?: D1Database };
@@ -38,22 +45,29 @@ export function getD1(): D1Database {
   return env.DB;
 }
 
-let cachedBookingCols: Set<string> | null = null;
+let cachedBookingSchema: Map<string, BookingColumnMeta> | null = null;
 
-async function getBookingTableColumns(db: D1Database): Promise<Set<string>> {
-  if (cachedBookingCols) return cachedBookingCols;
+async function getBookingSchema(
+  db: D1Database
+): Promise> {
+  if (cachedBookingSchema) return cachedBookingSchema;
   try {
     const { results } = await db
       .prepare("PRAGMA table_info(bookings)")
-      .all<{ name: string }>();
+      .all<BookingColumnMeta>();
     if (results && results.length > 0) {
-      cachedBookingCols = new Set(results.map((r) => r.name.toLowerCase()));
-      return cachedBookingCols;
+      const map = new Map<string, BookingColumnMeta>();
+      for (const col of results) {
+        map.set(col.name.toLowerCase(), col);
+      }
+      cachedBookingSchema = map;
+      return map;
     }
   } catch {
-    // Fall back to default column set below if PRAGMA is restricted
+    // Fall back to safe defaults if PRAGMA is unavailable
   }
-  return new Set([
+
+  const fallbackCols = [
     "id",
     "reference",
     "status",
@@ -76,7 +90,17 @@ async function getBookingTableColumns(db: D1Database): Promise<Set<string>> {
     "admin_notes",
     "created_by_email",
     "created_at",
-  ]);
+  ];
+  const map = new Map<string, BookingColumnMeta>();
+  for (const name of fallbackCols) {
+    map.set(name, {
+      name,
+      type: name === "photographer_required" ? "INTEGER" : "TEXT",
+      notnull: name === "location_address" ? 0 : 1,
+      dflt_value: null,
+    });
+  }
+  return map;
 }
 
 function extractSaltFromHash(passwordHash: string): string {
@@ -379,10 +403,10 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
 
 export async function listBookings(): Promise<BookingSubmissionResult[]> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
-  const orderCol = cols.has("submitted_at")
+  const schema = await getBookingSchema(db);
+  const orderCol = schema.has("submitted_at")
     ? "submitted_at"
-    : cols.has("created_at")
+    : schema.has("created_at")
     ? "created_at"
     : "rowid";
 
@@ -396,20 +420,40 @@ export async function findBookingByRef(
   reference: string
 ): Promise<BookingSubmissionResult | null> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
-  const query = cols.has("reference")
+  const schema = await getBookingSchema(db);
+  const query = schema.has("reference")
     ? "SELECT * FROM bookings WHERE reference = ? OR id = ? LIMIT 1"
     : "SELECT * FROM bookings WHERE id = ? LIMIT 1";
-  const stmt = cols.has("reference")
+  const stmt = schema.has("reference")
     ? db.prepare(query).bind(reference, reference)
     : db.prepare(query).bind(reference);
   const row = await stmt.first<RawBookingRow>();
   return row ? mapRowToBooking(row) : null;
 }
 
-function buildInsertBookingStatementWithCols(
+function coerceValueForColumn(
+  meta: BookingColumnMeta,
+  rawVal: unknown
+): unknown {
+  if (rawVal !== null && rawVal !== undefined) {
+    return rawVal;
+  }
+  if (meta.notnull === 1) {
+    const upperType = (meta.type || "").toUpperCase();
+    if (upperType.includes("INT") || upperType.includes("REAL") || upperType.includes("NUM")) {
+      return 0;
+    }
+    if (meta.name.toLowerCase() === "assigned_staff") {
+      return "[]";
+    }
+    return "";
+  }
+  return null;
+}
+
+function buildInsertBookingStatementWithSchema(
   db: D1Database,
-  cols: Set<string>,
+  schema: Map<string, BookingColumnMeta>,
   record: BookingSubmissionResult
 ): D1PreparedStatement {
   const additionalStaffText = Array.isArray(record.additionalStaff)
@@ -424,10 +468,10 @@ function buildInsertBookingStatementWithCols(
     requester_name: record.requesterName,
     requester_email: record.requesterEmail,
     brand: record.brand,
-    efwd_format: record.efwdFormat || null,
+    efwd_format: record.efwdFormat || "",
     booking_type: record.bookingType,
     booking_details: record.bookingDetails,
-    deliverables: record.deliverables || null,
+    deliverables: record.deliverables || "",
     date: record.date,
     end_date: record.endDate || record.date,
     time_range: record.timeRange,
@@ -437,10 +481,10 @@ function buildInsertBookingStatementWithCols(
     additional_staff: additionalStaffText,
     assigned_staff: JSON.stringify(record.assignedStaff || []),
     staff_master_url: record.staffMasterUrl || "",
-    frameio_url: record.frameioUrl || null,
-    sharepoint_url: record.sharepointUrl || null,
-    meeting_transcript_url: record.meetingTranscriptUrl || null,
-    meeting_notes: record.meetingNotes || null,
+    frameio_url: record.frameioUrl || "",
+    sharepoint_url: record.sharepointUrl || "",
+    meeting_transcript_url: record.meetingTranscriptUrl || "",
+    meeting_notes: record.meetingNotes || "",
     notes: record.notes || "",
     admin_notes: record.adminNotes || "",
     created_by_email: record.createdByEmail || "",
@@ -448,9 +492,19 @@ function buildInsertBookingStatementWithCols(
     created_at: record.submittedAt,
   };
 
-  const activeEntries = Object.entries(candidateValues).filter(([col]) =>
-    cols.has(col)
-  );
+  const activeEntries: [string, unknown][] = [];
+  for (const [colName, meta] of schema.entries()) {
+    if (Object.prototype.hasOwnProperty.call(candidateValues, colName)) {
+      activeEntries.push([
+        colName,
+        coerceValueForColumn(meta, candidateValues[colName]),
+      ]);
+    } else if (meta.notnull === 1 && meta.dflt_value === null) {
+      // Any unexpected extra NOT NULL column without a default gets a safe empty fallback
+      activeEntries.push([colName, coerceValueForColumn(meta, null)]);
+    }
+  }
+
   const colNames = activeEntries.map(([col]) => col).join(", ");
   const placeholders = activeEntries.map(() => "?").join(", ");
   const values = activeEntries.map(([, val]) => val);
@@ -464,8 +518,8 @@ export async function insertBooking(
   record: BookingSubmissionResult
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
-  await buildInsertBookingStatementWithCols(db, cols, record).run();
+  const schema = await getBookingSchema(db);
+  await buildInsertBookingStatementWithSchema(db, schema, record).run();
 }
 
 export async function insertBookingsBatch(
@@ -473,9 +527,9 @@ export async function insertBookingsBatch(
 ): Promise<void> {
   if (records.length === 0) return;
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
+  const schema = await getBookingSchema(db);
   const statements = records.map((r) =>
-    buildInsertBookingStatementWithCols(db, cols, r)
+    buildInsertBookingStatementWithSchema(db, schema, r)
   );
   for (let i = 0; i < statements.length; i += 50) {
     await db.batch(statements.slice(i, i + 50));
@@ -488,22 +542,22 @@ export async function updateBookingDecision(
   adminNotes?: string
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
-  const whereClause = cols.has("reference")
+  const schema = await getBookingSchema(db);
+  const whereClause = schema.has("reference")
     ? "WHERE reference = ? OR id = ?"
     : "WHERE id = ?";
 
-  if (cols.has("admin_notes")) {
+  if (schema.has("admin_notes")) {
     const stmt = db.prepare(
       `UPDATE bookings SET status = ?, admin_notes = COALESCE(?, admin_notes) ${whereClause}`
     );
-    await (cols.has("reference")
+    await (schema.has("reference")
       ? stmt.bind(status, adminNotes ?? null, reference, reference)
       : stmt.bind(status, adminNotes ?? null, reference)
     ).run();
   } else {
     const stmt = db.prepare(`UPDATE bookings SET status = ? ${whereClause}`);
-    await (cols.has("reference")
+    await (schema.has("reference")
       ? stmt.bind(status, reference, reference)
       : stmt.bind(status, reference)
     ).run();
@@ -515,14 +569,14 @@ export async function updateBookingAssignedStaff(
   assignedStaff: AssignedStaffMember[]
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
-  const whereClause = cols.has("reference")
+  const schema = await getBookingSchema(db);
+  const whereClause = schema.has("reference")
     ? "WHERE reference = ? OR id = ?"
     : "WHERE id = ?";
   const stmt = db.prepare(
     `UPDATE bookings SET assigned_staff = ? ${whereClause}`
   );
-  await (cols.has("reference")
+  await (schema.has("reference")
     ? stmt.bind(JSON.stringify(assignedStaff), reference, reference)
     : stmt.bind(JSON.stringify(assignedStaff), reference)
   ).run();
@@ -537,29 +591,29 @@ export async function updateBookingDeliverableLinks(
   }
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
+  const schema = await getBookingSchema(db);
   const updates: string[] = [];
   const values: unknown[] = [];
 
-  if (cols.has("staff_master_url")) {
+  if (schema.has("staff_master_url")) {
     updates.push("staff_master_url = ?");
-    values.push(links.staffMasterUrl);
+    values.push(links.staffMasterUrl ?? "");
   }
-  if (cols.has("frameio_url")) {
+  if (schema.has("frameio_url")) {
     updates.push("frameio_url = ?");
-    values.push(links.frameioUrl);
+    values.push(links.frameioUrl ?? "");
   }
-  if (cols.has("sharepoint_url")) {
+  if (schema.has("sharepoint_url")) {
     updates.push("sharepoint_url = ?");
-    values.push(links.sharepointUrl);
+    values.push(links.sharepointUrl ?? "");
   }
 
   if (updates.length === 0) return;
 
-  const whereClause = cols.has("reference")
+  const whereClause = schema.has("reference")
     ? "WHERE reference = ? OR id = ?"
     : "WHERE id = ?";
-  if (cols.has("reference")) {
+  if (schema.has("reference")) {
     values.push(reference, reference);
   } else {
     values.push(reference);
@@ -580,29 +634,29 @@ export async function updateBookingDeliverablesAndMeeting(
   }
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
+  const schema = await getBookingSchema(db);
   const updates: string[] = [];
   const values: unknown[] = [];
 
-  if (cols.has("deliverables")) {
+  if (schema.has("deliverables")) {
     updates.push("deliverables = ?");
-    values.push(data.deliverables);
+    values.push(data.deliverables ?? "");
   }
-  if (cols.has("meeting_transcript_url")) {
+  if (schema.has("meeting_transcript_url")) {
     updates.push("meeting_transcript_url = ?");
-    values.push(data.meetingTranscriptUrl);
+    values.push(data.meetingTranscriptUrl ?? "");
   }
-  if (cols.has("meeting_notes")) {
+  if (schema.has("meeting_notes")) {
     updates.push("meeting_notes = ?");
-    values.push(data.meetingNotes);
+    values.push(data.meetingNotes ?? "");
   }
 
   if (updates.length === 0) return;
 
-  const whereClause = cols.has("reference")
+  const whereClause = schema.has("reference")
     ? "WHERE reference = ? OR id = ?"
     : "WHERE id = ?";
-  if (cols.has("reference")) {
+  if (schema.has("reference")) {
     values.push(reference, reference);
   } else {
     values.push(reference);
@@ -629,12 +683,12 @@ export async function updateBookingDetailsByUser(
   }
 ): Promise<void> {
   const db = getD1();
-  const cols = await getBookingTableColumns(db);
+  const schema = await getBookingSchema(db);
 
   const candidateFields: Record<string, unknown> = {
     status: "Pending",
     booking_details: updates.bookingDetails,
-    deliverables: updates.deliverables || null,
+    deliverables: updates.deliverables || "",
     date: updates.date,
     end_date: updates.endDate,
     time_range: updates.timeRange,
@@ -644,16 +698,21 @@ export async function updateBookingDetailsByUser(
     notes: updates.notes || "",
   };
 
-  const activeEntries = Object.entries(candidateFields).filter(([col]) =>
-    cols.has(col)
-  );
+  const activeEntries: [string, unknown][] = [];
+  for (const [col, val] of Object.entries(candidateFields)) {
+    const meta = schema.get(col);
+    if (meta) {
+      activeEntries.push([col, coerceValueForColumn(meta, val)]);
+    }
+  }
+
   const setSql = activeEntries.map(([col]) => `${col} = ?`).join(", ");
   const values = activeEntries.map(([, val]) => val);
 
-  const whereClause = cols.has("reference")
+  const whereClause = schema.has("reference")
     ? "WHERE reference = ? OR id = ?"
     : "WHERE id = ?";
-  if (cols.has("reference")) {
+  if (schema.has("reference")) {
     values.push(reference, reference);
   } else {
     values.push(reference);
