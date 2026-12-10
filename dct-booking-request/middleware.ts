@@ -6,6 +6,7 @@ export async function middleware(request: NextRequest) {
 
   if (
     pathname.startsWith("/login") ||
+    pathname.startsWith("/reset-password") ||
     pathname.startsWith("/api/auth/") ||
     pathname.startsWith("/_next") ||
     pathname === "/robots.txt" ||
@@ -24,11 +25,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (
-    user.mustChangePassword &&
-    !pathname.startsWith("/reset-password") &&
-    !pathname.startsWith("/api/auth/")
-  ) {
+  if (user.mustChangePassword) {
     const resetUrl = new URL("/reset-password", request.url);
     return NextResponse.redirect(resetUrl);
   }
