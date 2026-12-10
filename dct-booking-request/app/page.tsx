@@ -1,283 +1,570 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import styles from "./dashboard.module.css";
+import React, { useEffect, useMemo, useState } from "react";
 import { BookingSubmissionResult } from "@/types/booking";
+import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
 
-function toISODate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
-function getWeekBounds(offsetWeeks: number): { startISO: string; endISO: string; label: string } {
-  const now = new Date();
-  const dayOfWeek = (now.getDay() + 6) % 7;
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek + offsetWeeks * 7);
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-
-  const fmt = (d: Date) =>
-    d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-
-  return {
-    startISO: toISODate(monday),
-    endISO: toISODate(sunday),
-    label: `${fmt(monday)} – ${fmt(sunday)}`,
-  };
-}
-
-function formatStatusLabel(status: BookingSubmissionResult["status"]): string {
-  switch (status) {
-    case "Approved":
-      return "✓ Approved";
-    case "Amended":
-      return "✎ Amended";
-    case "Rejected":
-      return "✕ Rejected";
-    default:
-      return "◷ Pending";
-  }
-}
-
-export default function HomeDashboardPage() {
+export default function DashboardPage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
+  const [brandFilter, setBrandFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   useEffect(() => {
-    fetch("/api/bookings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.bookings) setBookings(data.bookings);
-      })
-      .finally(() => setLoading(false));
+    let active = true;
+    async function loadDashboard() {
+      try {
+        const [meRes, bookingsRes] = await Promise.all([
+          fetch("/api/auth/me"),
+          fetch("/api/bookings"),
+        ]);
+
+        if (!active) return;
+
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          setUser(meData.user || null);
+        }
+
+        if (!bookingsRes.ok) {
+          const errData = await bookingsRes.json().catch(() => ({}));
+          setError(errData.error || "Unable to load bookings.");
+          setLoading(false);
+          return;
+        }
+
+        const bookingsData = await bookingsRes.json();
+        const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
+          ? bookingsData
+          : Array.isArray(bookingsData.bookings)
+          ? bookingsData.bookings
+          : [];
+        setBookings(items);
+        setLoading(false);
+      } catch {
+        if (active) {
+          setError("Network error while loading dashboard.");
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const thisWeek = getWeekBounds(0);
-  const nextWeek = getWeekBounds(1);
+  const counts = useMemo(() => {
+    return {
+      total: bookings.length,
+      pending: bookings.filter((b) => b.status === "Pending").length,
+      approved: bookings.filter((b) => b.status === "Approved").length,
+      amended: bookings.filter((b) => b.status === "Amended").length,
+      rejected: bookings.filter((b) => b.status === "Rejected").length,
+    };
+  }, [bookings]);
 
-  const overlapsRange = (b: BookingSubmissionResult, startISO: string, endISO: string) => {
-    if (b.status === "Rejected") return false;
-    const bStart = b.date;
-    const bEnd = b.endDate || b.date;
-    return bStart <= endISO && bEnd >= startISO;
-  };
-
-  const thisWeekEvents = bookings.filter((b) => overlapsRange(b, thisWeek.startISO, thisWeek.endISO));
-  const nextWeekEvents = bookings.filter((b) => overlapsRange(b, nextWeek.startISO, nextWeek.endISO));
-
-  const pendingCount = bookings.filter((b) => b.status === "Pending").length;
-  const amendedCount = bookings.filter((b) => b.status === "Amended").length;
-  const approvedCount = bookings.filter((b) => b.status === "Approved").length;
-
-  const trimmedSearch = searchQuery.trim().toLowerCase();
-  const searchResults = trimmedSearch
-    ? bookings.filter((b) => {
-        const crewNames = (b.assignedStaff || []).map((s) => s.name).join(" ");
-        const haystack = [
-          b.reference,
-          b.requesterName,
-          b.requesterEmail,
-          b.brand,
-          b.bookingType,
-          b.bookingDetails,
-          b.locationAddress || "",
-          crewNames,
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(trimmedSearch);
+  // Keep ALL non-rejected bookings (including past shoot dates like 2026-12-09) visible by default
+  const filteredBookings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return bookings
+      .filter((b) => {
+        if (statusFilter === "ACTIVE") {
+          return b.status !== "Rejected";
+        }
+        if (statusFilter !== "ALL" && b.status !== statusFilter) {
+          return false;
+        }
+        return true;
       })
-    : [];
-
-  const getStatusClass = (status: BookingSubmissionResult["status"]) => {
-    switch (status) {
-      case "Approved":
-        return styles.statusApproved;
-      case "Amended":
-        return styles.statusAmended;
-      case "Rejected":
-        return styles.statusRejected;
-      default:
-        return styles.statusPending;
-    }
-  };
-
-  const renderEventRow = (b: BookingSubmissionResult) => {
-    const isMultiDay = b.endDate && b.endDate !== b.date;
-    const crew =
-      b.assignedStaff && b.assignedStaff.length > 0
-        ? b.assignedStaff.map((s) => s.name).join(", ")
-        : "Unassigned";
-
-    return (
-      <Link
-        key={b.reference}
-        href={`/bookings/${encodeURIComponent(b.reference)}`}
-        className={styles.eventRow}
-      >
-        <div className={styles.eventRowTop}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <span className={styles.refBadge}>{b.reference}</span>
-            <span style={{ fontSize: "12px", fontWeight: 600 }}>{b.brand}</span>
-            <span style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
-              &bull; {b.bookingType}
-            </span>
-          </div>
-          <span className={`${styles.statusPill} ${getStatusClass(b.status)}`}>
-            {formatStatusLabel(b.status)}
-          </span>
-        </div>
-        <div className={styles.eventMeta}>
-          {isMultiDay ? `${b.date} → ${b.endDate}` : b.date} &bull; {b.timeRange} &bull; Crew: {crew}
-        </div>
-        <div className={styles.eventDesc}>{b.bookingDetails}</div>
-      </Link>
-    );
-  };
+      .filter((b) => {
+        if (brandFilter !== "ALL" && b.brand !== brandFilter) {
+          return false;
+        }
+        return true;
+      })
+      .filter((b) => {
+        if (!q) return true;
+        return (
+          b.reference.toLowerCase().includes(q) ||
+          b.requesterName.toLowerCase().includes(q) ||
+          b.requesterEmail.toLowerCase().includes(q) ||
+          b.bookingType.toLowerCase().includes(q) ||
+          b.bookingDetails.toLowerCase().includes(q) ||
+          (b.locationAddress || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }, [bookings, statusFilter, brandFilter, searchQuery]);
 
   return (
-    <div className={styles.wrapper}>
-      <div className={styles.topBar}>
+    <div style={{ maxWidth: "1200px", margin: "24px auto", padding: "0 16px" }}>
+      {/* Header Bar */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          marginBottom: "20px",
+        }}
+      >
         <div>
-          <h1 className={styles.title}>Production Operations Dashboard</h1>
-          <p className={styles.subtitle}>
-            Weekly shoot schedule, live queue reporting, and quick booking lookup.
+          <h1 style={{ fontSize: "22px", fontWeight: 700, margin: 0 }}>
+            Energy Video Production Dashboard
+          </h1>
+          <p
+            style={{
+              fontSize: "13px",
+              color: "var(--color-text-subtle)",
+              margin: "4px 0 0",
+            }}
+          >
+            {user
+              ? `Signed in as ${user.name} (${user.role}) — All active and past shoots remain accessible for post-production review.`
+              : "Overview of Energy Voice and E-FWD production bookings"}
           </p>
         </div>
 
-        <div className={styles.quickActions}>
-          <Link href="/new" className={styles.primaryBtn}>
-            + New Booking Request
-          </Link>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
           <a
-            href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondaryBtn}
+            href="/new"
+            style={{
+              padding: "9px 16px",
+              borderRadius: "4px",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
           >
-            Book Travel
-            <span className="sr-only"> (opens in new tab)</span>
+            + New Booking Request
           </a>
+          <a
+            href="/calendar"
+            style={{
+              padding: "9px 14px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
+          >
+            Schedule Calendar
+          </a>
+          {(user?.role === "ADMIN" || user?.role === "AV_STAFF") && (
+            <a
+              href="/admin"
+              style={{
+                padding: "9px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-card)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              Production Queue
+            </a>
+          )}
+          {user?.role === "ADMIN" && (
+            <>
+              <a
+                href="/bulk-upload"
+                style={{
+                  padding: "9px 14px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-card)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Bulk CSV Upload
+              </a>
+              <a
+                href="/users"
+                style={{
+                  padding: "9px 14px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-card)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Manage Users
+              </a>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Reporting Summary Section */}
-      <section aria-label="Booking Queue Summary" className={styles.statsGrid}>
-        <Link href="/admin" className={styles.statCard}>
-          <span className={styles.statLabel}>◷ Waiting for Approval</span>
-          <span className={styles.statNumber} style={{ color: "var(--status-pending-text)" }}>
-            {loading ? "—" : pendingCount}
-          </span>
-          <span className={styles.statSub}>Pending production review</span>
-        </Link>
-
-        <Link href="/admin" className={styles.statCard}>
-          <span className={styles.statLabel}>✎ Awaiting Amends</span>
-          <span className={styles.statNumber} style={{ color: "var(--status-amended-text)" }}>
-            {loading ? "—" : amendedCount}
-          </span>
-          <span className={styles.statSub}>Returned to requester for updates</span>
-        </Link>
-
-        <Link href="/calendar" className={styles.statCard}>
-          <span className={styles.statLabel}>✓ Approved Shoots</span>
-          <span className={styles.statNumber} style={{ color: "var(--status-approved-text)" }}>
-            {loading ? "—" : approvedCount}
-          </span>
-          <span className={styles.statSub}>Confirmed on production calendar</span>
-        </Link>
-
-        <Link href="/admin" className={styles.statCard}>
-          <span className={styles.statLabel}>Total Bookings</span>
-          <span className={styles.statNumber} style={{ color: "var(--color-primary)" }}>
-            {loading ? "—" : bookings.length}
-          </span>
-          <span className={styles.statSub}>All logged requests</span>
-        </Link>
-      </section>
-
-      {/* Search Section */}
-      <section aria-labelledby="dashboard-search-heading" className={styles.searchCard}>
-        <div className={styles.sectionHeader}>
-          <h2 id="dashboard-search-heading" className={styles.sectionTitle}>
-            Search Bookings
-          </h2>
-          <span className={styles.sectionRange}>
-            Jump directly to any booking by reference, requester, keyword, or crew
-          </span>
-        </div>
-
-        <div className={styles.searchRow}>
-          <label htmlFor="dashboard-booking-search" className="sr-only">
-            Search bookings by reference, requester, keyword, or crew
-          </label>
-          <input
-            id="dashboard-booking-search"
-            type="search"
-            className={styles.searchInput}
-            placeholder="Search e.g. EV-2026-..., requester name, podcast, Aberdeen..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={() => setSearchQuery("")}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        {trimmedSearch && (
-          <div className={styles.eventList} aria-live="polite">
-            {searchResults.length === 0 ? (
-              <div className={styles.emptyNote}>
-                No bookings matched &ldquo;{searchQuery}&rdquo;.
-              </div>
-            ) : (
-              searchResults.map(renderEventRow)
-            )}
+      {/* Summary Cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+          gap: "12px",
+          marginBottom: "20px",
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
+            Pending Review
           </div>
+          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+            {counts.pending}
+          </div>
+        </div>
+
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
+            Approved / In Production
+          </div>
+          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+            {counts.approved}
+          </div>
+        </div>
+
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
+            Amendments Requested
+          </div>
+          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+            {counts.amended}
+          </div>
+        </div>
+
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
+            Total Bookings
+          </div>
+          <div style={{ fontSize: "24px", fontWeight: 700, marginTop: "4px" }}>
+            {counts.total}
+          </div>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "10px",
+          alignItems: "center",
+          marginBottom: "16px",
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          padding: "12px 14px",
+        }}
+      >
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="ACTIVE">Active (Pending, Amended &amp; Approved)</option>
+          <option value="ALL">All Bookings (Including Rejected)</option>
+          <option value="Pending">Pending Only</option>
+          <option value="Approved">Approved Only</option>
+          <option value="Amended">Amended Only</option>
+          <option value="Rejected">Rejected Only</option>
+        </select>
+
+        <select
+          aria-label="Filter by brand"
+          value={brandFilter}
+          onChange={(e) => setBrandFilter(e.target.value)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="ALL">All Brands</option>
+          <option value="Energy Voice">Energy Voice</option>
+          <option value="E-FWD">E-FWD</option>
+        </select>
+
+        <input
+          type="search"
+          placeholder="Search reference, requester, brief, or location..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{
+            flex: "1 1 240px",
+            padding: "7px 12px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        />
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            padding: "12px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "16px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Bookings Table */}
+      <div
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          overflowX: "auto",
+          boxShadow: "var(--shadow-card)",
+        }}
+      >
+        {loading ? (
+          <div style={{ padding: "24px", fontSize: "14px" }}>
+            Loading bookings...
+          </div>
+        ) : filteredBookings.length === 0 ? (
+          <div
+            style={{
+              padding: "28px",
+              textAlign: "center",
+              fontSize: "14px",
+              color: "var(--color-text-subtle)",
+            }}
+          >
+            No bookings match the current filter.
+          </div>
+        ) : (
+          <table
+            style={{
+              width: "100%",
+              borderCollapse: "collapse",
+              fontSize: "13px",
+              textAlign: "left",
+            }}
+          >
+            <thead>
+              <tr
+                style={{
+                  backgroundColor: "var(--color-bg-canvas)",
+                  borderBottom: "1px solid var(--color-border)",
+                }}
+              >
+                <th style={{ padding: "10px 12px" }}>Reference</th>
+                <th style={{ padding: "10px 12px" }}>Status</th>
+                <th style={{ padding: "10px 12px" }}>Brand</th>
+                <th style={{ padding: "10px 12px" }}>Booking Type</th>
+                <th style={{ padding: "10px 12px" }}>Date &amp; Time</th>
+                <th style={{ padding: "10px 12px" }}>Requester</th>
+                <th style={{ padding: "10px 12px" }}>Location</th>
+                <th style={{ padding: "10px 12px" }}>Review / Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBookings.map((booking) => {
+                const statusMeta = getStatusMeta(booking.status);
+                const isMultiDay =
+                  booking.endDate && booking.endDate !== booking.date;
+                return (
+                  <tr
+                    key={booking.reference}
+                    style={{ borderBottom: "1px solid var(--color-border)" }}
+                  >
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        fontFamily: "monospace",
+                        fontWeight: 700,
+                      }}
+                    >
+                      <a
+                        href={`/bookings/${encodeURIComponent(booking.reference)}`}
+                        style={{
+                          color: "var(--color-primary)",
+                          textDecoration: "underline",
+                        }}
+                      >
+                        {booking.reference}
+                      </a>
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          backgroundColor: statusMeta.bgVar,
+                          border: `1px solid ${statusMeta.borderVar}`,
+                          color: statusMeta.textVar,
+                        }}
+                      >
+                        {statusMeta.symbol} {statusMeta.label}
+                      </span>
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      <div>{booking.brand}</div>
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--color-text-subtle)",
+                        }}
+                      >
+                        {booking.classification}
+                      </div>
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      <div style={{ fontWeight: 600 }}>
+                        {booking.bookingType}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          color: "var(--color-text-subtle)",
+                          maxWidth: "260px",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={booking.bookingDetails}
+                      >
+                        {booking.bookingDetails}
+                      </div>
+                    </td>
+                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                      <div>
+                        {formatDisplayDate(booking.date)}
+                        {isMultiDay
+                          ? ` → ${formatDisplayDate(booking.endDate)}`
+                          : ""}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--color-text-subtle)",
+                        }}
+                      >
+                        {booking.timeRange}
+                      </div>
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      <div>{booking.requesterName}</div>
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--color-text-subtle)",
+                        }}
+                      >
+                        {booking.requesterEmail}
+                      </div>
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      {booking.locationMode === "Online Only"
+                        ? "Online Only"
+                        : booking.locationAddress || "Physical Location"}
+                    </td>
+                    <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                      <a
+                        href={`/bookings/${encodeURIComponent(booking.reference)}`}
+                        style={{
+                          display: "inline-block",
+                          padding: "5px 10px",
+                          borderRadius: "4px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--color-bg-canvas)",
+                          color: "var(--color-text-main)",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          textDecoration: "none",
+                        }}
+                      >
+                        Open / Review &rarr;
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
-      </section>
-
-      {/* This Week & Next Week Events */}
-      <section aria-label="Weekly Shoot Schedule" className={styles.weeksGrid}>
-        <div className={styles.sectionCard}>
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>This Week&apos;s Events</h2>
-            <span className={styles.sectionRange}>{thisWeek.label}</span>
-          </div>
-
-          {loading ? (
-            <div className={styles.emptyNote}>Loading schedule...</div>
-          ) : thisWeekEvents.length === 0 ? (
-            <div className={styles.emptyNote}>No active bookings scheduled this week.</div>
-          ) : (
-            <div className={styles.eventList}>{thisWeekEvents.map(renderEventRow)}</div>
-          )}
-        </div>
-
-        <div className={styles.sectionCard}>
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Next Week&apos;s Events</h2>
-            <span className={styles.sectionRange}>{nextWeek.label}</span>
-          </div>
-
-          {loading ? (
-            <div className={styles.emptyNote}>Loading schedule...</div>
-          ) : nextWeekEvents.length === 0 ? (
-            <div className={styles.emptyNote}>No active bookings scheduled next week.</div>
-          ) : (
-            <div className={styles.eventList}>{nextWeekEvents.map(renderEventRow)}</div>
-          )}
-        </div>
-      </section>
+      </div>
     </div>
   );
 }
