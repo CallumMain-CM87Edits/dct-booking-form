@@ -108,6 +108,37 @@ export default function DashboardPage() {
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   }, [bookings, statusFilter, brandFilter, searchQuery]);
 
+  const handleCardFilterClick = (targetFilter: string) => {
+    setStatusFilter((prev) => (prev === targetFilter ? "ACTIVE" : targetFilter));
+  };
+
+  const summaryCards = [
+    {
+      key: "Pending",
+      label: "Pending Review",
+      count: counts.pending,
+      accentColor: "var(--status-pending-text, #b45309)",
+    },
+    {
+      key: "Approved",
+      label: "Approved / In Production",
+      count: counts.approved,
+      accentColor: "var(--status-approved-text, #15803d)",
+    },
+    {
+      key: "Amended",
+      label: "Amendments Requested",
+      count: counts.amended,
+      accentColor: "var(--status-amended-text, #1d4ed8)",
+    },
+    {
+      key: "ALL",
+      label: "Total Bookings",
+      count: counts.total,
+      accentColor: "var(--color-primary)",
+    },
+  ];
+
   return (
     <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
       {/* Header Bar */}
@@ -227,7 +258,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Summary Cards */}
+      {/* Clickable Summary Filter Cards */}
       <div
         style={{
           display: "grid",
@@ -236,69 +267,80 @@ export default function DashboardPage() {
           marginBottom: "18px",
         }}
       >
-        <div
-          style={{
-            backgroundColor: "var(--color-bg-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "8px",
-            padding: "12px 14px",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
-            Pending Review
-          </div>
-          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
-            {counts.pending}
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "var(--color-bg-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "8px",
-            padding: "12px 14px",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
-            Approved / In Production
-          </div>
-          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
-            {counts.approved}
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "var(--color-bg-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "8px",
-            padding: "12px 14px",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
-            Amendments Requested
-          </div>
-          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
-            {counts.amended}
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "var(--color-bg-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "8px",
-            padding: "12px 14px",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
-            Total Bookings
-          </div>
-          <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "2px" }}>
-            {counts.total}
-          </div>
-        </div>
+        {summaryCards.map((card) => {
+          const isSelected = statusFilter === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => handleCardFilterClick(card.key)}
+              aria-pressed={isSelected}
+              title={
+                isSelected
+                  ? "Click again to return to Active bookings"
+                  : `Filter by ${card.label}`
+              }
+              style={{
+                textAlign: "left",
+                backgroundColor: isSelected
+                  ? "rgba(0, 90, 158, 0.06)"
+                  : "var(--color-bg-card)",
+                border: isSelected
+                  ? "2px solid var(--color-primary)"
+                  : "1px solid var(--color-border)",
+                borderRadius: "8px",
+                padding: isSelected ? "11px 13px" : "12px 14px",
+                cursor: "pointer",
+                transition: "border-color 0.15s ease, background-color 0.15s ease",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: isSelected ? 700 : 500,
+                    color: isSelected
+                      ? "var(--color-primary)"
+                      : "var(--color-text-subtle)",
+                  }}
+                >
+                  {card.label}
+                </span>
+                {isSelected && (
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      padding: "1px 6px",
+                      borderRadius: "999px",
+                      backgroundColor: "var(--color-primary)",
+                      color: "#ffffff",
+                    }}
+                  >
+                    Filtered
+                  </span>
+                )}
+              </div>
+              <div
+                style={{
+                  fontSize: "22px",
+                  fontWeight: 700,
+                  marginTop: "2px",
+                  color: isSelected ? card.accentColor : "var(--color-text-main)",
+                }}
+              >
+                {card.count}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filters */}
@@ -390,7 +432,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Responsive Booking Rows (Zero Horizontal Overflow) */}
+      {/* Responsive Booking Rows */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
