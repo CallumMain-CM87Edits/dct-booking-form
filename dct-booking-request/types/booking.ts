@@ -19,6 +19,7 @@ export const CLASSIFICATIONS = BOOKING_CLASSIFICATIONS;
 export type BookingClassification = (typeof BOOKING_CLASSIFICATIONS)[number];
 
 export const BOOKING_TYPES = [
+  "Record and Edit",
   "Studio Shoot",
   "Location Shoot",
   "Remote / Teams Interview",
@@ -66,7 +67,7 @@ export const bookingFormSchema = z
     brand: z.enum(BOOKING_BRANDS, {
       required_error: "Please select a brand.",
     }),
-    efwdFormat: z.enum(EFWD_FORMATS).optional(),
+    efwdFormat: z.union([z.enum(EFWD_FORMATS), z.literal("")]).optional(),
     bookingType: z.string().trim().min(2, "Please select a booking type."),
     bookingDetails: z
       .string()
@@ -116,7 +117,7 @@ export interface BookingSubmissionResult {
   requesterName: string;
   requesterEmail: string;
   brand: BookingBrand;
-  efwdFormat?: EfwdFormat;
+  efwdFormat?: EfwdFormat | "";
   bookingType: string;
   bookingDetails: string;
   deliverables?: string;
