@@ -1,575 +1,707 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import styles from "./admin.module.css";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  BookingSubmissionResult,
-  BookingStatus,
-  BOOKING_STATUSES,
   AssignedStaffMember,
+  BookingStatus,
+  BookingSubmissionResult,
 } from "@/types/booking";
-import { SessionUser } from "@/lib/auth";
+import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
 
-function formatStatusBadge(status: BookingStatus): string {
-  switch (status) {
-    case "Approved":
-      return "✓ Approved";
-    case "Amended":
-      return "✎ Amended";
-    case "Rejected":
-      return "✕ Rejected";
-    default:
-      return "◷ Pending";
-  }
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
 export default function AdminQueuePage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
-  const [staffMembers, setStaffMembers] = useState<AssignedStaffMember[]>([]);
-  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
-  const [filter, setFilter] = useState<"All" | BookingStatus>("All");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [staffUsers, setStaffUsers] = useState<AssignedStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
-  const [savingRef, setSavingRef] = useState<string | null>(null);
-  const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busyRef, setBusyRef] = useState<string | null>(null);
 
-  // Tier 3 inline amendment state
-  const [editingRef, setEditingRef] = useState<string | null>(null);
-  const [editDetails, setEditDetails] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editEndDate, setEditEndDate] = useState("");
-  const [editTimeRange, setEditTimeRange] = useState("");
-  const [editNotes, setEditNotes] = useState("");
-
-  const fetchQueue = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/bookings", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        const items: BookingSubmissionResult[] = data.bookings || [];
-        setBookings(items);
-        setStaffMembers(data.staffMembers || []);
-        setCurrentUser(data.currentUser || null);
-        const initialNotes: Record<string, string> = {};
-        items.forEach((b) => {
-          initialNotes[b.reference] = b.adminNotes || "";
-        });
-        setNotesDraft(initialNotes);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
+  const [brandFilter, setBrandFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [sortOrder, setSortOrder] = useState<"DESC" | "ASC">("DESC");
 
   useEffect(() => {
-    fetchQueue();
+    let active = true;
+
+    async function loadQueue() {
+      try {
+        const [meRes, bookingsRes, usersRes] = await Promise.all([
+          fetch("/api/auth/me"),
+          fetch("/api/bookings"),
+          fetch("/api/users"),
+        ]);
+
+        if (!active) return;
+
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          const sessionUser: SessionUser | null = meData.user || null;
+          setUser(sessionUser);
+          if (
+            sessionUser &&
+            sessionUser.role !== "ADMIN" &&
+            sessionUser.role !== "AV_STAFF"
+          ) {
+            window.location.href = "/";
+            return;
+          }
+        }
+
+        if (!bookingsRes.ok) {
+          const errData = await bookingsRes.json().catch(() => ({}));
+          setError(errData.error || "Unable to load production queue.");
+          setLoading(false);
+          return;
+        }
+
+        const bookingsData = await bookingsRes.json();
+        const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
+          ? bookingsData
+          : Array.isArray(bookingsData.bookings)
+          ? bookingsData.bookings
+          : [];
+        setBookings(items);
+
+        if (usersRes.ok) {
+          const usersData = await usersRes.json();
+          const allUsers: Array<{
+            id: string;
+            name: string;
+            email: string;
+            role: string;
+          }> = Array.isArray(usersData)
+            ? usersData
+            : Array.isArray(usersData.users)
+            ? usersData.users
+            : [];
+          setStaffUsers(
+            allUsers
+              .filter((u) => u.role === "ADMIN" || u.role === "AV_STAFF")
+              .map(({ id, name, email }) => ({ id, name, email }))
+          );
+        }
+
+        setLoading(false);
+      } catch {
+        if (active) {
+          setError("Network error while loading production queue.");
+          setLoading(false);
+        }
+      }
+    }
+
+    loadQueue();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleDecision = async (reference: string, status: BookingStatus) => {
-    setSavingRef(reference);
-    try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(reference)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status,
-          adminNotes: notesDraft[reference] || "",
-        }),
-      });
+  const counts = useMemo(() => {
+    return {
+      total: bookings.length,
+      pending: bookings.filter((b) => b.status === "Pending").length,
+      approved: bookings.filter((b) => b.status === "Approved").length,
+      amended: bookings.filter((b) => b.status === "Amended").length,
+      rejected: bookings.filter((b) => b.status === "Rejected").length,
+    };
+  }, [bookings]);
 
-      if (res.ok) {
+  const sortedAndFilteredBookings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return bookings
+      .filter((b) => {
+        if (statusFilter === "ACTIVE") return b.status !== "Rejected";
+        if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
+        return true;
+      })
+      .filter((b) => {
+        if (brandFilter !== "ALL" && b.brand !== brandFilter) return false;
+        return true;
+      })
+      .filter((b) => {
+        if (!q) return true;
+        return (
+          b.reference.toLowerCase().includes(q) ||
+          b.requesterName.toLowerCase().includes(q) ||
+          b.requesterEmail.toLowerCase().includes(q) ||
+          b.bookingType.toLowerCase().includes(q) ||
+          b.bookingDetails.toLowerCase().includes(q) ||
+          (b.locationAddress || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const primaryCmp =
+          sortOrder === "DESC"
+            ? (b.date || "").localeCompare(a.date || "")
+            : (a.date || "").localeCompare(b.date || "");
+        if (primaryCmp !== 0) return primaryCmp;
+
+        return sortOrder === "DESC"
+          ? (b.submittedAt || "").localeCompare(a.submittedAt || "")
+          : (a.submittedAt || "").localeCompare(b.submittedAt || "");
+      });
+  }, [bookings, statusFilter, brandFilter, searchQuery, sortOrder]);
+
+  const handleQuickStatus = async (
+    reference: string,
+    nextStatus: BookingStatus
+  ) => {
+    setBusyRef(reference);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      const data = await res.json();
+      setBusyRef(null);
+      if (!res.ok) {
+        setError(data.error || "Failed to update status.");
+        return;
+      }
+      if (data.booking) {
         setBookings((prev) =>
-          prev.map((b) =>
-            b.reference === reference
-              ? { ...b, status, adminNotes: notesDraft[reference] || "" }
-              : b
+          prev.map((item) =>
+            item.reference === reference ? data.booking : item
           )
         );
       }
-    } finally {
-      setSavingRef(null);
+    } catch {
+      setBusyRef(null);
+      setError("Network error while updating booking status.");
     }
   };
 
-  const handleToggleStaff = async (item: BookingSubmissionResult, member: AssignedStaffMember) => {
-    const current = item.assignedStaff || [];
-    const exists = current.some((s) => s.id === member.id);
-    const updated = exists
-      ? current.filter((s) => s.id !== member.id)
-      : [...current, member];
-
-    setSavingRef(item.reference);
-    try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(item.reference)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "ASSIGN_STAFF",
-          assignedStaff: updated,
-        }),
-      });
-
-      if (res.ok) {
-        setBookings((prev) =>
-          prev.map((b) =>
-            b.reference === item.reference ? { ...b, assignedStaff: updated } : b
-          )
-        );
-      }
-    } finally {
-      setSavingRef(null);
-    }
+  const handleCardFilterClick = (key: string) => {
+    setStatusFilter((prev) => (prev === key ? "ACTIVE" : key));
   };
 
-  const startTier3Edit = (item: BookingSubmissionResult) => {
-    setEditingRef(item.reference);
-    setEditDetails(item.bookingDetails);
-    setEditDate(item.date);
-    setEditEndDate(item.endDate || item.date);
-    setEditTimeRange(item.timeRange);
-    setEditNotes(item.notes || "");
-  };
-
-  const submitTier3Amendment = async (reference: string) => {
-    setSavingRef(reference);
-    try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(reference)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "RESUBMIT_AMENDMENT",
-          bookingDetails: editDetails,
-          date: editDate,
-          endDate: editEndDate || editDate,
-          timeRange: editTimeRange,
-          notes: editNotes,
-        }),
-      });
-
-      if (res.ok) {
-        setEditingRef(null);
-        fetchQueue();
-      } else {
-        const err = await res.json();
-        alert(err.error || "Unable to submit changes.");
-      }
-    } finally {
-      setSavingRef(null);
-    }
-  };
-
-  const getBadgeClass = (status: BookingStatus) => {
-    switch (status) {
-      case "Approved":
-        return styles.badgeApproved;
-      case "Rejected":
-        return styles.badgeRejected;
-      case "Amended":
-        return styles.badgeAmended;
-      default:
-        return styles.badgePending;
-    }
-  };
-
-  const canReviewWorkflow =
-    currentUser?.role === "ADMIN" || currentUser?.role === "AV_STAFF";
-
-  const trimmedSearch = searchQuery.trim().toLowerCase();
-  const filteredBookings = bookings.filter((b) => {
-    if (filter !== "All" && b.status !== filter) return false;
-    if (!trimmedSearch) return true;
-    const crewNames = (b.assignedStaff || []).map((s) => s.name).join(" ");
-    const haystack = [
-      b.reference,
-      b.requesterName,
-      b.requesterEmail,
-      b.brand,
-      b.bookingType,
-      b.bookingDetails,
-      b.deliverables || "",
-      b.locationAddress || "",
-      crewNames,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(trimmedSearch);
-  });
+  const summaryCards = [
+    { key: "Pending", label: "Pending Review", count: counts.pending },
+    { key: "Approved", label: "Approved", count: counts.approved },
+    { key: "Amended", label: "Amendments", count: counts.amended },
+    { key: "ALL", label: "All Bookings", count: counts.total },
+  ];
 
   return (
-    <div className={styles.wrapper}>
-      <div className={styles.topBar}>
+    <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
+      {/* Top Bar */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
         <div>
-          <h1 className={styles.title}>Production Booking Queue</h1>
-          <p className={styles.subtitle}>
-            {canReviewWorkflow
-              ? "Review incoming requests, assign production crew, and manage Approve, Amend, or Reject status."
-              : "View all submitted bookings, open direct booking links, and edit your own requests marked as needing changes."}
+          <h1 style={{ fontSize: "21px", fontWeight: 700, margin: 0 }}>
+            Production Queue &amp; Approvals
+          </h1>
+          <p
+            style={{
+              fontSize: "13px",
+              color: "var(--color-text-subtle)",
+              margin: "4px 0 0",
+            }}
+          >
+            {user
+              ? `Signed in as ${user.name} (${user.role}) — Sorted with most recent bookings at the top.`
+              : "Manage incoming booking approvals, crew assignments, and post-production review links."}
           </p>
         </div>
 
-        <button type="button" className={styles.filterTab} onClick={fetchQueue}>
-          Refresh Queue
-        </button>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          <a
+            href="/"
+            style={{
+              padding: "8px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            &larr; Dashboard
+          </a>
+          <a
+            href="/calendar"
+            style={{
+              padding: "8px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Schedule Calendar
+          </a>
+          {user?.role === "ADMIN" && (
+            <a
+              href="/bulk-upload"
+              style={{
+                padding: "8px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-card)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+                fontWeight: 600,
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Bulk CSV Upload
+            </a>
+          )}
+        </div>
       </div>
 
-      <div>
-        <label htmlFor="admin-queue-search" className="sr-only">
-          Search booking queue by reference, requester, keyword, location, or crew
-        </label>
-        <input
-          id="admin-queue-search"
-          type="search"
-          className={styles.noteInput}
-          placeholder="Search bookings by reference, requester, keyword, deliverables, location, or crew..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-      </div>
-
-      <div className={styles.filterRow} role="group" aria-label="Filter bookings by status">
-        {(["All", ...BOOKING_STATUSES] as const).map((tab) => {
-          const count =
-            tab === "All"
-              ? bookings.length
-              : bookings.filter((b) => b.status === tab).length;
+      {/* Clickable Summary Filter Cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
+        {summaryCards.map((card) => {
+          const isSelected = statusFilter === card.key;
           return (
             <button
-              key={tab}
+              key={card.key}
               type="button"
-              aria-pressed={filter === tab}
-              onClick={() => setFilter(tab)}
-              className={`${styles.filterTab} ${
-                filter === tab ? styles.filterTabActive : ""
-              }`}
+              onClick={() => handleCardFilterClick(card.key)}
+              aria-pressed={isSelected}
+              style={{
+                textAlign: "left",
+                backgroundColor: isSelected
+                  ? "rgba(0, 90, 158, 0.06)"
+                  : "var(--color-bg-card)",
+                border: isSelected
+                  ? "2px solid var(--color-primary)"
+                  : "1px solid var(--color-border)",
+                borderRadius: "8px",
+                padding: isSelected ? "11px 13px" : "12px 14px",
+                cursor: "pointer",
+              }}
             >
-              {tab} ({count})
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: isSelected ? 700 : 500,
+                    color: isSelected
+                      ? "var(--color-primary)"
+                      : "var(--color-text-subtle)",
+                  }}
+                >
+                  {card.label}
+                </span>
+                {isSelected && (
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      padding: "1px 6px",
+                      borderRadius: "999px",
+                      backgroundColor: "var(--color-primary)",
+                      color: "#ffffff",
+                    }}
+                  >
+                    Filtered
+                  </span>
+                )}
+              </div>
+              <div
+                style={{
+                  fontSize: "22px",
+                  fontWeight: 700,
+                  marginTop: "2px",
+                  color: isSelected
+                    ? "var(--color-primary)"
+                    : "var(--color-text-main)",
+                }}
+              >
+                {card.count}
+              </div>
             </button>
           );
         })}
       </div>
 
-      {loading ? (
-        <div className={styles.emptyState}>Loading booking requests...</div>
-      ) : filteredBookings.length === 0 ? (
-        <div className={styles.emptyState}>
-          No bookings found matching your current filter.
+      {/* Filters & Sort Control */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "10px",
+          alignItems: "center",
+          marginBottom: "16px",
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          padding: "10px 12px",
+        }}
+      >
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="ACTIVE">Active (Pending, Amended &amp; Approved)</option>
+          <option value="ALL">All Bookings (Including Rejected)</option>
+          <option value="Pending">Pending Only</option>
+          <option value="Approved">Approved Only</option>
+          <option value="Amended">Amended Only</option>
+          <option value="Rejected">Rejected Only</option>
+        </select>
+
+        <select
+          aria-label="Filter by brand"
+          value={brandFilter}
+          onChange={(e) => setBrandFilter(e.target.value)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="ALL">All Brands</option>
+          <option value="Energy Voice">Energy Voice</option>
+          <option value="E-FWD">E-FWD</option>
+        </select>
+
+        <select
+          aria-label="Sort order"
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value as "DESC" | "ASC")}
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="DESC">Sort: Most Recent First</option>
+          <option value="ASC">Sort: Oldest First</option>
+        </select>
+
+        <input
+          type="search"
+          placeholder="Search reference, requester, brief, or location..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{
+            flex: "1 1 200px",
+            minWidth: 0,
+            padding: "7px 12px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        />
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            padding: "12px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-rejected-bg)",
+            border: "1px solid var(--status-rejected-border)",
+            color: "var(--status-rejected-text)",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "16px",
+          }}
+        >
+          {error}
         </div>
-      ) : (
-        filteredBookings.map((item) => {
-          const ownerEmail = (item.createdByEmail || item.requesterEmail).toLowerCase();
-          const isCreator =
-            currentUser && ownerEmail === currentUser.email.toLowerCase();
-          const canUserAmendThis =
-            currentUser?.role === "BOOKING" &&
-            isCreator &&
-            item.status === "Amended";
-          const isMultiDay = item.endDate && item.endDate !== item.date;
+      )}
 
-          return (
-            <article key={item.reference} className={styles.card}>
-              <div className={styles.cardHeader}>
-                <div className={styles.refGroup}>
-                  <Link
-                    href={`/bookings/${encodeURIComponent(item.reference)}`}
-                    className={styles.reference}
-                    style={{ textDecoration: "underline" }}
+      {/* Queue List */}
+      <div
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "8px",
+          overflow: "hidden",
+          boxShadow: "var(--shadow-card)",
+        }}
+      >
+        {loading ? (
+          <div style={{ padding: "24px", fontSize: "14px" }}>
+            Loading production queue...
+          </div>
+        ) : sortedAndFilteredBookings.length === 0 ? (
+          <div
+            style={{
+              padding: "28px",
+              textAlign: "center",
+              fontSize: "14px",
+              color: "var(--color-text-subtle)",
+            }}
+          >
+            No bookings match the current filter.
+          </div>
+        ) : (
+          <div>
+            {sortedAndFilteredBookings.map((booking, idx) => {
+              const statusMeta = getStatusMeta(booking.status);
+              const isMultiDay =
+                booking.endDate && booking.endDate !== booking.date;
+              const locationText =
+                booking.locationMode === "Online Only"
+                  ? "Online Only"
+                  : booking.locationAddress || "Physical Location";
+              const isBusy = busyRef === booking.reference;
+
+              const assignedNames =
+                booking.assignedStaff && booking.assignedStaff.length > 0
+                  ? booking.assignedStaff.map((s) => s.name).join(", ")
+                  : staffUsers.length > 0
+                  ? "Unassigned"
+                  : "None";
+
+              return (
+                <div
+                  key={booking.reference}
+                  style={{
+                    padding: "14px 16px",
+                    borderBottom:
+                      idx === sortedAndFilteredBookings.length - 1
+                        ? "none"
+                        : "1px solid var(--color-border)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  {/* Top Row */}
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
                   >
-                    {item.reference}
-                  </Link>
-                  <span className={styles.tag}>{item.classification}</span>
-                  <span className={styles.tag}>{item.brand}</span>
-                  {isMultiDay && <span className={styles.tag}>Multi-Day</span>}
-                  {item.staffMasterUrl && <span className={styles.tag}>Staff Master</span>}
-                  {(item.meetingNotes || item.meetingTranscriptUrl) && (
-                    <span className={styles.tag}>Meeting Notes</span>
-                  )}
-                  {item.frameioUrl && <span className={styles.tag}>Frame.io</span>}
-                  {item.sharepointUrl && <span className={styles.tag}>SharePoint</span>}
-                </div>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <Link
-                    href={`/bookings/${encodeURIComponent(item.reference)}`}
-                    style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}
-                  >
-                    Open / Edit Details &rarr;
-                  </Link>
-                  <span className={`${styles.tag} ${getBadgeClass(item.status)}`}>
-                    {formatStatusBadge(item.status)}
-                  </span>
-                </div>
-              </div>
-
-              <div className={styles.metaGrid}>
-                <div>
-                  <div className={styles.metaLabel}>Requester</div>
-                  <div className={styles.metaValue}>
-                    {item.requesterName} ({item.requesterEmail})
-                  </div>
-                </div>
-                <div>
-                  <div className={styles.metaLabel}>Booking Type</div>
-                  <div className={styles.metaValue}>{item.bookingType}</div>
-                </div>
-                <div>
-                  <div className={styles.metaLabel}>Date & Time</div>
-                  <div className={styles.metaValue}>
-                    {isMultiDay ? `${item.date} → ${item.endDate}` : item.date} &bull; {item.timeRange}
-                  </div>
-                </div>
-                <div>
-                  <div className={styles.metaLabel}>Location</div>
-                  <div className={styles.metaValue}>
-                    {item.locationMode === "Online Only"
-                      ? "Online Only"
-                      : item.locationAddress || "Physical Location"}
-                  </div>
-                </div>
-                <div>
-                  <div className={styles.metaLabel}>Photography</div>
-                  <div className={styles.metaValue}>
-                    {item.photographerRequired
-                      ? "Photographer Requested"
-                      : "Not Required"}
-                  </div>
-                </div>
-                <div>
-                  <div className={styles.metaLabel}>Assigned Crew</div>
-                  <div className={styles.metaValue}>
-                    {item.assignedStaff && item.assignedStaff.length > 0
-                      ? item.assignedStaff.map((s) => s.name).join(", ")
-                      : "Unassigned"}
-                  </div>
-                </div>
-              </div>
-
-              {item.adminNotes && (
-                <div className={styles.adminFeedbackBox}>
-                  <strong>Production Team Note:</strong> {item.adminNotes}
-                </div>
-              )}
-
-              {editingRef === item.reference ? (
-                <div className={styles.decisionBar}>
-                  <div className={styles.metaLabel}>Amend Your Booking Details</div>
-                  <div className={styles.metaGrid}>
-                    <div>
-                      <label htmlFor={`edit-date-${item.reference}`} className={styles.metaLabel}>
-                        Start Date
-                      </label>
-                      <input
-                        id={`edit-date-${item.reference}`}
-                        type="date"
-                        className={styles.noteInput}
-                        value={editDate}
-                        onChange={(e) => setEditDate(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`edit-end-${item.reference}`} className={styles.metaLabel}>
-                        End Date
-                      </label>
-                      <input
-                        id={`edit-end-${item.reference}`}
-                        type="date"
-                        min={editDate}
-                        className={styles.noteInput}
-                        value={editEndDate}
-                        onChange={(e) => setEditEndDate(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`edit-time-${item.reference}`} className={styles.metaLabel}>
-                        Time Window
-                      </label>
-                      <input
-                        id={`edit-time-${item.reference}`}
-                        type="text"
-                        className={styles.noteInput}
-                        value={editTimeRange}
-                        onChange={(e) => setEditTimeRange(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <label htmlFor={`edit-details-${item.reference}`} className={styles.metaLabel}>
-                    Booking Details
-                  </label>
-                  <textarea
-                    id={`edit-details-${item.reference}`}
-                    rows={3}
-                    className={styles.noteInput}
-                    value={editDetails}
-                    onChange={(e) => setEditDetails(e.target.value)}
-                  />
-                  <label htmlFor={`edit-notes-${item.reference}`} className={styles.metaLabel}>
-                    Additional Notes
-                  </label>
-                  <textarea
-                    id={`edit-notes-${item.reference}`}
-                    rows={2}
-                    placeholder="Additional notes..."
-                    className={styles.noteInput}
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                  />
-                  <div className={styles.buttonGroup}>
-                    <button
-                      type="button"
-                      className={styles.btnApprove}
-                      disabled={savingRef === item.reference}
-                      onClick={() => submitTier3Amendment(item.reference)}
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
                     >
-                      Save & Resubmit for Approval
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.filterTab}
-                      onClick={() => setEditingRef(null)}
+                      <a
+                        href={`/bookings/${encodeURIComponent(booking.reference)}`}
+                        style={{
+                          fontFamily: "monospace",
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          color: "var(--color-primary)",
+                          textDecoration: "underline",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {booking.reference}
+                      </a>
+
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "2px 9px",
+                          borderRadius: "999px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          whiteSpace: "nowrap",
+                          backgroundColor: statusMeta.bgVar,
+                          border: `1px solid ${statusMeta.borderVar}`,
+                          color: statusMeta.textVar,
+                        }}
+                      >
+                        <span>{statusMeta.symbol}</span>
+                        <span>{statusMeta.label}</span>
+                      </span>
+
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          padding: "2px 8px",
+                          borderRadius: "4px",
+                          backgroundColor: "var(--color-bg-canvas)",
+                          border: "1px solid var(--color-border)",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {booking.brand} · {booking.classification}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginLeft: "auto",
+                      }}
                     >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div>
-                    <div className={styles.metaLabel} style={{ marginBottom: "4px" }}>
-                      Booking Details
-                    </div>
-                    <div className={styles.detailsBox}>{item.bookingDetails}</div>
-                  </div>
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {formatDisplayDate(booking.date)}
+                        {isMultiDay
+                          ? ` → ${formatDisplayDate(booking.endDate)}`
+                          : ""}{" "}
+                        <span style={{ color: "var(--color-text-subtle)" }}>
+                          ({booking.timeRange})
+                        </span>
+                      </span>
 
-                  {item.deliverables && (
-                    <div>
-                      <div className={styles.metaLabel} style={{ marginBottom: "4px" }}>
-                        Deliverables
-                      </div>
-                      <div className={styles.detailsBox}>{item.deliverables}</div>
-                    </div>
-                  )}
-
-                  {item.notes && (
-                    <div>
-                      <div className={styles.metaLabel} style={{ marginBottom: "4px" }}>
-                        Requester Notes
-                      </div>
-                      <div className={styles.detailsBox}>{item.notes}</div>
-                    </div>
-                  )}
-
-                  {canReviewWorkflow && (
-                    <div className={styles.decisionBar}>
-                      {staffMembers.length > 0 && (
-                        <div>
-                          <div className={styles.metaLabel} style={{ marginBottom: "6px" }}>
-                            Assign Production Staff
-                          </div>
-                          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                            {staffMembers.map((member) => {
-                              const isAssigned = (item.assignedStaff || []).some(
-                                (s) => s.id === member.id
-                              );
-                              return (
-                                <label
-                                  key={member.id}
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                    padding: "4px 10px",
-                                    borderRadius: "4px",
-                                    border: "1px solid var(--color-border)",
-                                    backgroundColor: isAssigned
-                                      ? "var(--color-primary-light)"
-                                      : "var(--color-bg-card)",
-                                    color: isAssigned
-                                      ? "var(--color-primary)"
-                                      : "var(--color-text-main)",
-                                    fontSize: "12px",
-                                    fontWeight: 600,
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isAssigned}
-                                    disabled={savingRef === item.reference}
-                                    onChange={() => handleToggleStaff(item, member)}
-                                  />
-                                  {member.name}
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
+                      {booking.status !== "Approved" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleQuickStatus(booking.reference, "Approved")
+                          }
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "4px",
+                            border: "1px solid var(--status-approved-border)",
+                            backgroundColor: "var(--status-approved-bg)",
+                            color: "var(--status-approved-text)",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: isBusy ? "not-allowed" : "pointer",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          Approve
+                        </button>
                       )}
 
-                      <label htmlFor={`admin-note-${item.reference}`} className="sr-only">
-                        Production team notes for {item.reference}
-                      </label>
-                      <input
-                        id={`admin-note-${item.reference}`}
-                        type="text"
-                        className={styles.noteInput}
-                        placeholder="Optional production notes or amendment instructions..."
-                        value={notesDraft[item.reference] || ""}
-                        onChange={(e) =>
-                          setNotesDraft((prev) => ({
-                            ...prev,
-                            [item.reference]: e.target.value,
-                          }))
-                        }
-                      />
-
-                      <div className={styles.buttonGroup}>
-                        <button
-                          type="button"
-                          className={styles.btnApprove}
-                          disabled={savingRef === item.reference}
-                          onClick={() => handleDecision(item.reference, "Approved")}
-                        >
-                          ✓ Approve
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnAmend}
-                          disabled={savingRef === item.reference}
-                          onClick={() => handleDecision(item.reference, "Amended")}
-                        >
-                          ✎ Amend
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnReject}
-                          disabled={savingRef === item.reference}
-                          onClick={() => handleDecision(item.reference, "Rejected")}
-                        >
-                          ✕ Reject
-                        </button>
-                      </div>
+                      <a
+                        href={`/bookings/${encodeURIComponent(booking.reference)}`}
+                        style={{
+                          display: "inline-block",
+                          padding: "4px 10px",
+                          borderRadius: "4px",
+                          border: "1px solid var(--color-border)",
+                          backgroundColor: "var(--color-bg-canvas)",
+                          color: "var(--color-text-main)",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          textDecoration: "none",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Open / Edit &rarr;
+                      </a>
                     </div>
-                  )}
+                  </div>
 
-                  {canUserAmendThis && (
-                    <div className={styles.decisionBar}>
-                      <div className={styles.buttonGroup}>
-                        <button
-                          type="button"
-                          className={styles.btnAmend}
-                          onClick={() => startTier3Edit(item)}
-                        >
-                          ✎ Amend & Resubmit Booking
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </article>
-          );
-        })
-      )}
+                  {/* Brief Row */}
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ fontSize: "13px", fontWeight: 700 }}>
+                      {booking.bookingType}:{" "}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "13px",
+                        color: "var(--color-text-subtle)",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {booking.bookingDetails.length > 180
+                        ? `${booking.bookingDetails.slice(0, 180)}…`
+                        : booking.bookingDetails}
+                    </span>
+                  </div>
+
+                  {/* Metadata Row */}
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      fontSize: "12px",
+                      color: "var(--color-text-subtle)",
+                    }}
+                  >
+                    <span>
+                      <strong>Location:</strong> {locationText} ·{" "}
+                      <strong>Crew:</strong> {assignedNames}
+                    </span>
+                    <span>
+                      <strong>Requester:</strong> {booking.requesterName} (
+                      {booking.requesterEmail})
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
