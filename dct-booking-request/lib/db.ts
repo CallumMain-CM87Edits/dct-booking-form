@@ -49,7 +49,7 @@ let cachedBookingSchema: Map<string, BookingColumnMeta> | null = null;
 
 async function getBookingSchema(
   db: D1Database
-): Promise> {
+): Promise<Map<string, BookingColumnMeta>> {
   if (cachedBookingSchema) return cachedBookingSchema;
   try {
     const { results } = await db
