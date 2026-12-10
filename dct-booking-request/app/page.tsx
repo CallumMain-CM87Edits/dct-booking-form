@@ -17,6 +17,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [ownerFilter, setOwnerFilter] = useState<"MINE" | "ALL">("MINE");
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -66,19 +67,58 @@ export default function DashboardPage() {
     };
   }, []);
 
+  const isUsersBooking = (b: BookingSubmissionResult, currentUser: SessionUser | null) => {
+    if (!currentUser) return true;
+    const email = currentUser.email.trim().toLowerCase();
+    const name = currentUser.name.trim().toLowerCase();
+
+    if (b.requesterEmail?.trim().toLowerCase() === email) return true;
+    if (b.createdByEmail?.trim().toLowerCase() === email) return true;
+    if (
+      Array.isArray(b.assignedStaff) &&
+      b.assignedStaff.some(
+        (s) =>
+          s.email?.trim().toLowerCase() === email ||
+          s.name?.trim().toLowerCase() === name
+      )
+    ) {
+      return true;
+    }
+    if (
+      typeof b.additionalStaff === "string" &&
+      name &&
+      b.additionalStaff.toLowerCase().includes(name)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const myBookingsCount = useMemo(() => {
+    if (!user) return bookings.length;
+    return bookings.filter((b) => isUsersBooking(b, user)).length;
+  }, [bookings, user]);
+
+  const scopedBookings = useMemo(() => {
+    if (ownerFilter === "MINE" && user) {
+      return bookings.filter((b) => isUsersBooking(b, user));
+    }
+    return bookings;
+  }, [bookings, ownerFilter, user]);
+
   const counts = useMemo(() => {
     return {
-      total: bookings.length,
-      pending: bookings.filter((b) => b.status === "Pending").length,
-      approved: bookings.filter((b) => b.status === "Approved").length,
-      amended: bookings.filter((b) => b.status === "Amended").length,
-      rejected: bookings.filter((b) => b.status === "Rejected").length,
+      total: scopedBookings.length,
+      pending: scopedBookings.filter((b) => b.status === "Pending").length,
+      approved: scopedBookings.filter((b) => b.status === "Approved").length,
+      amended: scopedBookings.filter((b) => b.status === "Amended").length,
+      rejected: scopedBookings.filter((b) => b.status === "Rejected").length,
     };
-  }, [bookings]);
+  }, [scopedBookings]);
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return bookings
+    return scopedBookings
       .filter((b) => {
         if (statusFilter === "ACTIVE") {
           return b.status !== "Rejected";
@@ -106,7 +146,7 @@ export default function DashboardPage() {
         );
       })
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  }, [bookings, statusFilter, brandFilter, searchQuery]);
+  }, [scopedBookings, statusFilter, brandFilter, searchQuery]);
 
   const handleCardFilterClick = (targetFilter: string) => {
     setStatusFilter((prev) => (prev === targetFilter ? "ACTIVE" : targetFilter));
@@ -133,7 +173,7 @@ export default function DashboardPage() {
     },
     {
       key: "ALL",
-      label: "Total Bookings",
+      label: ownerFilter === "MINE" ? "My Total Bookings" : "All Total Bookings",
       count: counts.total,
       accentColor: "var(--color-primary)",
     },
@@ -164,7 +204,9 @@ export default function DashboardPage() {
             }}
           >
             {user
-              ? `Signed in as ${user.name} (${user.role}) — All active and past shoots remain accessible for review.`
+              ? `Signed in as ${user.name} (${user.role}) — Showing ${
+                  ownerFilter === "MINE" ? "your bookings" : "all team bookings"
+                }.`
               : "Overview of Energy Voice and E-FWD production bookings"}
           </p>
         </div>
@@ -343,7 +385,7 @@ export default function DashboardPage() {
         })}
       </div>
 
-      {/* Filters */}
+      {/* Filters + My Bookings / All Bookings Toggle */}
       <div
         style={{
           display: "flex",
@@ -357,6 +399,59 @@ export default function DashboardPage() {
           padding: "10px 12px",
         }}
       >
+        <div
+          role="group"
+          aria-label="Booking scope"
+          style={{
+            display: "inline-flex",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            overflow: "hidden",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setOwnerFilter("MINE")}
+            style={{
+              padding: "6px 12px",
+              border: "none",
+              backgroundColor:
+                ownerFilter === "MINE"
+                  ? "var(--color-primary)"
+                  : "var(--color-bg-canvas)",
+              color:
+                ownerFilter === "MINE" ? "#ffffff" : "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            My Bookings ({myBookingsCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setOwnerFilter("ALL")}
+            style={{
+              padding: "6px 12px",
+              border: "none",
+              borderLeft: "1px solid var(--color-border)",
+              backgroundColor:
+                ownerFilter === "ALL"
+                  ? "var(--color-primary)"
+                  : "var(--color-bg-canvas)",
+              color:
+                ownerFilter === "ALL" ? "#ffffff" : "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            All Bookings ({bookings.length})
+          </button>
+        </div>
+
         <select
           aria-label="Filter by status"
           value={statusFilter}
@@ -371,7 +466,7 @@ export default function DashboardPage() {
           }}
         >
           <option value="ACTIVE">Active (Pending, Amended &amp; Approved)</option>
-          <option value="ALL">All Bookings (Including Rejected)</option>
+          <option value="ALL">All Statuses (Including Rejected)</option>
           <option value="Pending">Pending Only</option>
           <option value="Approved">Approved Only</option>
           <option value="Amended">Amended Only</option>
@@ -455,7 +550,26 @@ export default function DashboardPage() {
               color: "var(--color-text-subtle)",
             }}
           >
-            No bookings match the current filter.
+            <div>No bookings match the current filter.</div>
+            {ownerFilter === "MINE" && bookings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setOwnerFilter("ALL")}
+                style={{
+                  marginTop: "10px",
+                  padding: "6px 14px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-primary)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Show All {bookings.length} Team Bookings
+              </button>
+            )}
           </div>
         ) : (
           <div>
@@ -482,7 +596,7 @@ export default function DashboardPage() {
                     gap: "8px",
                   }}
                 >
-                  {/* Top Row: Reference + Status + Brand + Date/Time + Review Button */}
+                  {/* Top Row */}
                   <div
                     style={{
                       display: "flex",
