@@ -24,7 +24,7 @@ const TIME_SLOTS = [
 ];
 
 export function BookingForm() {
-  const [submission, setSubmission] = useState<BookingSubmissionResult null |>(null);
+  const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -278,7 +278,9 @@ export function BookingForm() {
 
   if (submission) {
     return (
-      <BookingSuccess data="{submission}" onReset="{()"> {
+      <BookingSuccess
+        data={submission}
+        onReset={() => {
           reset();
           setAiPrompt("");
           setAiAppliedMsg(null);
@@ -731,8 +733,13 @@ export function BookingForm() {
               <label htmlFor="field-locationAddress" className={styles.label}>
                 Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <Controller control="{control}" field name="locationAddress" render="{({"> (
-                  <LocationSearch address, initialAddress="{field.value}" lat, lon onSelectLocation="{({"> {
+              <Controller
+                name="locationAddress"
+                control={control}
+                render={({ field }) => (
+                  <LocationSearch
+                    initialAddress={field.value}
+                    onSelectLocation={({ address, lat, lon }) => {
                       setValue("locationAddress", address, { shouldValidate: true });
                       if (lat !== undefined) setValue("locationLatitude", lat);
                       if (lon !== undefined) setValue("locationLongitude", lon);
@@ -787,7 +794,7 @@ export function BookingForm() {
             <input
               id="field-staffMasterUrl"
               type="url"
-              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
+              placeholder="https://dcthomson.sharepoint.com/..."
               aria-invalid={!!errors.staffMasterUrl}
               {...register("staffMasterUrl")}
               className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
@@ -815,7 +822,7 @@ export function BookingForm() {
             <input
               id="field-meetingTranscriptUrl"
               type="url"
-              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)... or Teams recap URL"
+              placeholder="https://dcthomson.sharepoint.com/... or Teams recap URL"
               aria-invalid={!!errors.meetingTranscriptUrl}
               {...register("meetingTranscriptUrl")}
               className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
