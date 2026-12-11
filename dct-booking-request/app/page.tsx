@@ -14,7 +14,7 @@ interface SessionUser {
 const PAGE_SIZE = 15;
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<SessionUser null |>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
