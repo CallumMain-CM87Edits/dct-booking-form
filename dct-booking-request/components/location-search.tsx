@@ -25,8 +25,19 @@ export function LocationSearch({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [userTyped, setUserTyped] = useState(false);
   const [coordinates, setCoordinates] = useState<{ lat: number; lon: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Sync query when initialAddress is populated programmatically (e.g., by AI)
+  useEffect(() => {
+    if (initialAddress !== query) {
+      setQuery(initialAddress);
+      setUserTyped(false);
+      setIsOpen(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAddress]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -53,22 +64,38 @@ export function LocationSearch({
           )}&countrycodes=gb&limit=5`
         );
         if (response.ok) {
-          const data = await response.json();
+          const data: SearchResult[] = await response.json();
           setResults(data);
-          setIsOpen(true);
+
+          if (userTyped) {
+            setIsOpen(true);
+          } else if (data.length > 0) {
+            // Silently attach coordinates & map preview for AI-populated addresses
+            // while keeping the clean venue label in the input
+            const lat = parseFloat(data[0].lat);
+            const lon = parseFloat(data[0].lon);
+            setCoordinates({ lat, lon });
+            onSelectLocation({
+              address: query,
+              lat,
+              lon,
+            });
+          }
         }
       } catch {
         setResults([]);
       } finally {
         setLoading(false);
       }
-    }, 400);
+    }, 350);
 
     return () => clearTimeout(timer);
-  }, [query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, userTyped]);
 
   const handleSelect = (item: SearchResult) => {
     setQuery(item.display_name);
+    setUserTyped(false);
     setIsOpen(false);
     const lat = parseFloat(item.lat);
     const lon = parseFloat(item.lon);
@@ -89,6 +116,7 @@ export function LocationSearch({
           placeholder="Search street, postcode or venue name..."
           value={query}
           onChange={(e) => {
+            setUserTyped(true);
             setQuery(e.target.value);
             onSelectLocation({ address: e.target.value });
           }}
