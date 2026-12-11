@@ -1,4 +1,20 @@
-import { BookingStatus } from "@/types/booking";
+import { BookingBrand, BookingStatus } from "@/types/booking";
+
+export function generateBookingReference(
+  brand: BookingBrand | string,
+  isoDate?: string
+): string {
+  const prefix = brand === "E-FWD" ? "EFWD" : "EV";
+  const cleanDate = (isoDate || new Date().toISOString().split("T")[0])
+    .split("T")[0]
+    .replace(/-/g, "");
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const suffix = Array.from(bytes)
+    .map((b) => chars[b % chars.length])
+    .join("");
+  return `${prefix}-${cleanDate}-${suffix}`;
+}
 
 export function formatDisplayDate(isoDate?: string | null): string {
   if (!isoDate) return "";
