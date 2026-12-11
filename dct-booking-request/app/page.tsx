@@ -67,7 +67,10 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const isUsersBooking = (b: BookingSubmissionResult, currentUser: SessionUser | null) => {
+  const isUsersBooking = (
+    b: BookingSubmissionResult,
+    currentUser: SessionUser | null
+  ) => {
     if (!currentUser) return true;
     const email = currentUser.email.trim().toLowerCase();
     const name = currentUser.name.trim().toLowerCase();
