@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
   "/login",
   "/forgot-password",
   "/reset-password",
   "/api/auth/login",
+  "/api/auth/logout",
   "/api/auth/forgot-password",
   "/api/auth/reset-password",
 ];
@@ -30,8 +30,8 @@ export function middleware(request: NextRequest) {
   }
 
   const sessionCookie =
-    request.cookies.get(SESSION_COOKIE_NAME)?.value ||
     request.cookies.get("dct_session")?.value ||
+    request.cookies.get("session")?.value ||
     request.cookies.get("dct_booking_session")?.value ||
     request.cookies.get("ev_booking_session")?.value;
 
