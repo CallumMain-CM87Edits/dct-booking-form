@@ -11,48 +11,14 @@ interface UserRecord {
   created_at: string;
 }
 
-interface BulkCandidate {
-  name: string;
-  email: string;
-  role: "ADMIN" | "AV_STAFF" | "BOOKING";
-}
-
-interface CreatedCredential {
-  name: string;
-  email: string;
-  role: string;
-  tempPassword: string;
-}
-
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === "," && !inQuotes) {
-      result.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
+const SHOW_BULK_IMPORT = false;
 
 export default function UsersManagementPage() {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
 
   // Single-user creation state
   const [name, setName] = useState("");
@@ -60,13 +26,6 @@ export default function UsersManagementPage() {
   const [role, setRole] = useState<"ADMIN" | "AV_STAFF" | "BOOKING">("BOOKING");
   const [tempPassword, setTempPassword] = useState("");
   const [creatingSingle, setCreatingSingle] = useState(false);
-
-  // Bulk user import state
-  const [bulkText, setBulkText] = useState("");
-  const [sharedTempPassword, setSharedTempPassword] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const [createdCredentials, setCreatedCredentials] = useState<CreatedCredential[]>([]);
-  const [skippedRows, setSkippedRows] = useState<Array<{ email: string; reason: string }>>([]);
 
   async function loadUsers() {
     try {
@@ -77,7 +36,11 @@ export default function UsersManagementPage() {
         setLoading(false);
         return;
       }
-      const list = Array.isArray(data) ? data : Array.isArray(data.users) ? data.users : [];
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data.users)
+        ? data.users
+        : [];
       setUsers(list);
       setLoading(false);
     } catch {
@@ -123,6 +86,52 @@ export default function UsersManagementPage() {
     }
   };
 
+  const handleForcePasswordReset = async (target: UserRecord) => {
+    if (
+      !window.confirm(
+        `Force a password reset for ${target.name} (${target.email}) and send them a notification email?`
+      )
+    ) {
+      return;
+    }
+
+    setResettingUserId(target.id);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/users/force-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: target.id }),
+      });
+      const data = await res.json();
+      setResettingUserId(null);
+
+      if (!res.ok) {
+        setError(data.error || "Failed to force password reset.");
+        return;
+      }
+
+      if (data.emailSent) {
+        setSuccessMsg(
+          `Password reset for ${target.email} and notification email sent. Temporary password: ${data.tempPassword}`
+        );
+      } else {
+        setSuccessMsg(
+          `Password reset in database for ${target.email} (Temporary password: ${data.tempPassword}), but email could not be sent${
+            data.emailWarning ? `: ${data.emailWarning}` : "."
+          }`
+        );
+      }
+
+      await loadUsers();
+    } catch {
+      setResettingUserId(null);
+      setError("Network error while forcing password reset.");
+    }
+  };
+
   const handleDeleteUser = async (userId: string, userEmail: string) => {
     if (!window.confirm(`Remove user ${userEmail}?`)) return;
     setError(null);
@@ -141,124 +150,6 @@ export default function UsersManagementPage() {
     } catch {
       setError("Network error while deleting user.");
     }
-  };
-
-  const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setBulkText(String(reader.result || ""));
-    };
-    reader.readAsText(file);
-  };
-
-  const parseBulkInput = (text: string): BulkCandidate[] => {
-    const lines = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) return [];
-
-    const firstCols = parseCsvLine(lines[0]).map((c) => c.toLowerCase());
-    const hasHeader = firstCols.includes("email") && firstCols.includes("name");
-
-    const nameIdx = hasHeader ? firstCols.indexOf("name") : 0;
-    const emailIdx = hasHeader ? firstCols.indexOf("email") : 1;
-    const roleIdx = hasHeader ? firstCols.indexOf("role") : 2;
-
-    const dataLines = hasHeader ? lines.slice(1) : lines;
-    const candidates: BulkCandidate[] = [];
-
-    for (const line of dataLines) {
-      const cols = parseCsvLine(line);
-      const parsedName = (cols[nameIdx] || "").trim();
-      const parsedEmail = (cols[emailIdx] || "").trim().toLowerCase();
-      const rawRole = (roleIdx >= 0 ? cols[roleIdx] : "BOOKING")
-        ?.trim()
-        .toUpperCase();
-      const parsedRole: "ADMIN" | "AV_STAFF" | "BOOKING" =
-        rawRole === "ADMIN" || rawRole === "AV_STAFF" ? rawRole : "BOOKING";
-
-      if (parsedName && parsedEmail) {
-        candidates.push({
-          name: parsedName,
-          email: parsedEmail,
-          role: parsedRole,
-        });
-      }
-    }
-    return candidates;
-  };
-
-  const handleBulkCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccessMsg(null);
-    setCreatedCredentials([]);
-    setSkippedRows([]);
-
-    const candidates = parseBulkInput(bulkText);
-    if (candidates.length === 0) {
-      setError("Paste CSV rows or upload a CSV file with name, email, and role columns.");
-      return;
-    }
-
-    setBulkBusy(true);
-    try {
-      const res = await fetch("/api/users/bulk", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          users: candidates,
-          sharedTempPassword: sharedTempPassword.trim(),
-        }),
-      });
-      const data = await res.json();
-      setBulkBusy(false);
-
-      if (!res.ok) {
-        setError(data.error || "Bulk user creation failed.");
-        return;
-      }
-
-      const createdList: CreatedCredential[] = Array.isArray(data.created)
-        ? data.created
-        : [];
-      const skippedList: Array<{ email: string; reason: string }> = Array.isArray(
-        data.skipped
-      )
-        ? data.skipped
-        : [];
-
-      setCreatedCredentials(createdList);
-      setSkippedRows(skippedList);
-      setSuccessMsg(
-        `Bulk import complete: ${createdList.length} user(s) created, ${skippedList.length} skipped.`
-      );
-      await loadUsers();
-    } catch {
-      setBulkBusy(false);
-      setError("Network error during bulk user creation.");
-    }
-  };
-
-  const downloadCredentialsCsv = () => {
-    if (createdCredentials.length === 0) return;
-    const header = "name,email,role,temporary_password";
-    const rows = createdCredentials.map(
-      (c) =>
-        `"${c.name.replace(/"/g, '""')}","${c.email}","${c.role}","${c.tempPassword.replace(/"/g, '""')}"`
-    );
-    const blob = new Blob([[header, ...rows].join("\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "evbooking-new-user-credentials.csv";
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -284,7 +175,7 @@ export default function UsersManagementPage() {
               margin: "4px 0 0",
             }}
           >
-            Create individual or bulk booking accounts. New users are prompted to set their own password on first login.
+            Manage system accounts, roles, and forced password resets.
           </p>
         </div>
 
@@ -335,182 +226,14 @@ export default function UsersManagementPage() {
             fontSize: "13px",
             fontWeight: 600,
             marginBottom: "16px",
+            wordBreak: "break-word",
           }}
         >
           {successMsg}
         </div>
       )}
 
-      {/* Bulk User Import Card */}
-      <form
-        onSubmit={handleBulkCreate}
-        style={{
-          backgroundColor: "var(--color-bg-card)",
-          border: "1px solid var(--color-border)",
-          borderRadius: "8px",
-          padding: "18px",
-          marginBottom: "20px",
-          boxShadow: "var(--shadow-card)",
-        }}
-      >
-        <h2 style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 6px" }}>
-          Bulk Create Users (CSV Upload or Paste)
-        </h2>
-        <p
-          style={{
-            fontSize: "13px",
-            color: "var(--color-text-subtle)",
-            margin: "0 0 12px",
-          }}
-        >
-          Upload <code>bulk-users-from-import-v2.csv</code> or paste lines formatted as{" "}
-          <code>name, email, role</code>. Leave the shared password blank to generate a unique random password per user.
-        </p>
-
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "12px",
-            alignItems: "center",
-            marginBottom: "12px",
-          }}
-        >
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            onChange={handleCsvFileUpload}
-            style={{ fontSize: "13px" }}
-          />
-
-          <input
-            type="text"
-            placeholder="Optional shared temp password (min 8 chars)"
-            value={sharedTempPassword}
-            onChange={(e) => setSharedTempPassword(e.target.value)}
-            style={{
-              flex: "1 1 240px",
-              padding: "7px 10px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg-canvas)",
-              color: "var(--color-text-main)",
-              fontSize: "13px",
-            }}
-          />
-        </div>
-
-        <textarea
-          rows={6}
-          value={bulkText}
-          onChange={(e) => setBulkText(e.target.value)}
-          placeholder={"name,email,role\nJacqui Gray,jagray@dcthomson.co.uk,BOOKING"}
-          style={{
-            width: "100%",
-            padding: "8px 10px",
-            borderRadius: "4px",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-bg-canvas)",
-            color: "var(--color-text-main)",
-            fontFamily: "monospace",
-            fontSize: "12px",
-            marginBottom: "12px",
-          }}
-        />
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-          <button
-            type="submit"
-            disabled={bulkBusy}
-            style={{
-              padding: "8px 16px",
-              borderRadius: "4px",
-              border: "none",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: bulkBusy ? "not-allowed" : "pointer",
-            }}
-          >
-            {bulkBusy ? "Creating Accounts..." : "Bulk Create Accounts"}
-          </button>
-
-          {createdCredentials.length > 0 && (
-            <button
-              type="button"
-              onClick={downloadCredentialsCsv}
-              style={{
-                padding: "8px 14px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-bg-canvas)",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              Download Credentials CSV ({createdCredentials.length})
-            </button>
-          )}
-        </div>
-
-        {createdCredentials.length > 0 && (
-          <div style={{ marginTop: "14px", overflowX: "auto" }}>
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: "12px",
-                textAlign: "left",
-              }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    backgroundColor: "var(--color-bg-canvas)",
-                    borderBottom: "1px solid var(--color-border)",
-                  }}
-                >
-                  <th style={{ padding: "8px" }}>Name</th>
-                  <th style={{ padding: "8px" }}>Email</th>
-                  <th style={{ padding: "8px" }}>Role</th>
-                  <th style={{ padding: "8px" }}>Temporary Password</th>
-                </tr>
-              </thead>
-              <tbody>
-                {createdCredentials.map((c) => (
-                  <tr
-                    key={c.email}
-                    style={{ borderBottom: "1px solid var(--color-border)" }}
-                  >
-                    <td style={{ padding: "8px" }}>{c.name}</td>
-                    <td style={{ padding: "8px" }}>{c.email}</td>
-                    <td style={{ padding: "8px" }}>{c.role}</td>
-                    <td style={{ padding: "8px", fontFamily: "monospace", fontWeight: 700 }}>
-                      {c.tempPassword}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {skippedRows.length > 0 && (
-          <div
-            style={{
-              marginTop: "10px",
-              fontSize: "12px",
-              color: "var(--color-text-subtle)",
-            }}
-          >
-            <strong>Skipped:</strong>{" "}
-            {skippedRows.map((s) => `${s.email} (${s.reason})`).join(", ")}
-          </div>
-        )}
-      </form>
+      {SHOW_BULK_IMPORT && null}
 
       {/* Add Single User Form */}
       <form
@@ -648,39 +371,84 @@ export default function UsersManagementPage() {
                 <th style={{ padding: "10px 12px" }}>Name</th>
                 <th style={{ padding: "10px 12px" }}>Email</th>
                 <th style={{ padding: "10px 12px" }}>Role</th>
-                <th style={{ padding: "10px 12px" }}>Password Reset</th>
-                <th style={{ padding: "10px 12px", textAlign: "right" }}>Action</th>
+                <th style={{ padding: "10px 12px" }}>Password Status</th>
+                <th style={{ padding: "10px 12px", textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
-                <tr key={u.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                  <td style={{ padding: "10px 12px", fontWeight: 600 }}>{u.name}</td>
-                  <td style={{ padding: "10px 12px" }}>{u.email}</td>
-                  <td style={{ padding: "10px 12px" }}>{u.role}</td>
-                  <td style={{ padding: "10px 12px", color: "var(--color-text-subtle)" }}>
-                    {u.must_change_password ? "Required on next login" : "Active"}
-                  </td>
-                  <td style={{ padding: "10px 12px", textAlign: "right" }}>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteUser(u.id, u.email)}
+              {users.map((u) => {
+                const isResetting = resettingUserId === u.id;
+                return (
+                  <tr
+                    key={u.id}
+                    style={{ borderBottom: "1px solid var(--color-border)" }}
+                  >
+                    <td style={{ padding: "10px 12px", fontWeight: 600 }}>
+                      {u.name}
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>{u.email}</td>
+                    <td style={{ padding: "10px 12px" }}>{u.role}</td>
+                    <td
                       style={{
-                        padding: "4px 10px",
-                        borderRadius: "4px",
-                        border: "1px solid var(--status-rejected-border)",
-                        backgroundColor: "var(--status-rejected-bg)",
-                        color: "var(--status-rejected-text)",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        cursor: "pointer",
+                        padding: "10px 12px",
+                        color: "var(--color-text-subtle)",
                       }}
                     >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                      {u.must_change_password ? "Reset required on next login" : "Active"}
+                    </td>
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        textAlign: "right",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          disabled={isResetting}
+                          onClick={() => handleForcePasswordReset(u)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "4px",
+                            border: "1px solid var(--color-border)",
+                            backgroundColor: "var(--color-bg-canvas)",
+                            color: "var(--color-primary)",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            cursor: isResetting ? "not-allowed" : "pointer",
+                          }}
+                        >
+                          {isResetting ? "Resetting..." : "Force Password Reset"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u.id, u.email)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "4px",
+                            border: "1px solid var(--status-rejected-border)",
+                            backgroundColor: "var(--status-rejected-bg)",
+                            color: "var(--status-rejected-text)",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
