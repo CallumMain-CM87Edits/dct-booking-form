@@ -14,7 +14,7 @@ interface SessionUser {
 const PAGE_SIZE = 15;
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const [user, setUser] = useState<SessionUser null |>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,32 +28,9 @@ export default function DashboardPage() {
   >("UPCOMING_NEXT");
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Workers AI Transcript Command Box state
-  const [aiTranscriptOpen, setAiTranscriptOpen] = useState(false);
-  const [aiTranscriptInput, setAiTranscriptInput] = useState("");
-  const [aiTranscriptBusy, setAiTranscriptBusy] = useState(false);
-  const [aiTranscriptError, setAiTranscriptError] = useState<string | null>(
-    null
-  );
-  const [aiTranscriptSuccess, setAiTranscriptSuccess] = useState<{
-    reference: string;
-    summary: string;
-  } | null>(null);
-
-  async function fetchBookingsList() {
-    const bookingsRes = await fetch("/api/bookings");
-    if (!bookingsRes.ok) {
-      const errData = await bookingsRes.json().catch(() => ({}));
-      throw new Error(errData.error || "Unable to load bookings.");
-    }
-    const bookingsData = await bookingsRes.json();
-    const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
-      ? bookingsData
-      : Array.isArray(bookingsData.bookings)
-      ? bookingsData.bookings
-      : [];
-    setBookings(items);
-  }
+  // Quick Natural-Language Booking Prompt Bar
+  const [quickAiOpen, setQuickAiOpen] = useState(false);
+  const [quickAiPrompt, setQuickAiPrompt] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -100,48 +77,15 @@ export default function DashboardPage() {
     };
   }, []);
 
-  // Reset pagination to page 1 whenever filters, scope, sort, or search change
   useEffect(() => {
     setCurrentPage(1);
   }, [ownerFilter, statusFilter, brandFilter, searchQuery, sortOrder]);
 
-  const handleAttachTranscript = async (e: React.FormEvent) => {
+  const handleQuickAiLaunch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aiTranscriptInput.trim() || aiTranscriptBusy) return;
-
-    setAiTranscriptBusy(true);
-    setAiTranscriptError(null);
-    setAiTranscriptSuccess(null);
-
-    try {
-      const res = await fetch("/api/ai/booking-assist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "attach_transcript",
-          text: aiTranscriptInput.trim(),
-        }),
-      });
-      const data = await res.json();
-      setAiTranscriptBusy(false);
-
-      if (!res.ok) {
-        setAiTranscriptError(
-          data.error || "Unable to attach transcript to booking."
-        );
-        return;
-      }
-
-      setAiTranscriptSuccess({
-        reference: data.reference,
-        summary: data.summary,
-      });
-      setAiTranscriptInput("");
-      await fetchBookingsList().catch(() => {});
-    } catch {
-      setAiTranscriptBusy(false);
-      setAiTranscriptError("Network error while contacting Workers AI.");
-    }
+    const trimmed = quickAiPrompt.trim();
+    if (!trimmed) return;
+    window.location.assign(`/new?aiPrompt=${encodeURIComponent(trimmed)}`);
   };
 
   const isUsersBooking = (
@@ -236,9 +180,6 @@ export default function DashboardPage() {
           return (b.date || "").localeCompare(a.date || "");
         }
 
-        // Default: UPCOMING_NEXT
-        // Upcoming / active-today bookings sorted ascending (soonest first),
-        // followed by past bookings sorted descending (most recent past shoot first).
         const aEffectiveEnd = (a.endDate || a.date || "").split("T")[0];
         const bEffectiveEnd = (b.endDate || b.date || "").split("T")[0];
         const aStart = (a.date || "").split("T")[0];
@@ -256,7 +197,6 @@ export default function DashboardPage() {
           return (a.timeRange || "").localeCompare(b.timeRange || "");
         }
 
-        // Both in the past: most recent past shoot first
         const pastCmp = bStart.localeCompare(aStart);
         if (pastCmp !== 0) return pastCmp;
         return (b.timeRange || "").localeCompare(a.timeRange || "");
@@ -352,7 +292,7 @@ export default function DashboardPage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
           <button
             type="button"
-            onClick={() => setAiTranscriptOpen((prev) => !prev)}
+            onClick={() => setQuickAiOpen((prev) => !prev)}
             style={{
               padding: "8px 12px",
               borderRadius: "4px",
@@ -365,7 +305,7 @@ export default function DashboardPage() {
               whiteSpace: "nowrap",
             }}
           >
-            {aiTranscriptOpen ? "Hide AI Transcript Drop" : "✨ AI Transcript Drop"}
+            {quickAiOpen ? "Hide AI Booking" : "✨ Book with AI"}
           </button>
           <a
             href="/new"
@@ -455,10 +395,10 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Collapsible Workers AI Transcript Attachment Bar */}
-      {aiTranscriptOpen && (
+      {/* Natural Language Booking Creator Quick Bar */}
+      {quickAiOpen && (
         <form
-          onSubmit={handleAttachTranscript}
+          onSubmit={handleQuickAiLaunch}
           style={{
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
@@ -469,7 +409,7 @@ export default function DashboardPage() {
           }}
         >
           <div style={{ fontSize: "15px", fontWeight: 700, marginBottom: "4px" }}>
-            ✨ Attach Meeting Transcript to a Booking
+            ✨ Create a New Booking with Natural Language
           </div>
           <p
             style={{
@@ -478,102 +418,46 @@ export default function DashboardPage() {
               margin: "0 0 10px",
             }}
           >
-            Include the booking number or reference (e.g.,{" "}
-            <em>
-              &ldquo;Here&rsquo;s a meeting transcript, add it to booking
-              270&rdquo;
-            </em>
-            ) and paste the transcript below.
+            Describe the shoot in plain English and we will build the pre-filled booking form for you to review and submit.
           </p>
 
-          <textarea
-            rows={4}
-            required
-            value={aiTranscriptInput}
-            onChange={(e) => setAiTranscriptInput(e.target.value)}
-            placeholder="Here's a meeting transcript, add it to booking 270: [paste transcript text]..."
-            style={{
-              width: "100%",
-              padding: "8px 10px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg-canvas)",
-              color: "var(--color-text-main)",
-              fontSize: "13px",
-              marginBottom: "10px",
-            }}
-          />
-
-          {aiTranscriptError && (
-            <div
-              role="alert"
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+            <input
+              type="text"
+              required
+              value={quickAiPrompt}
+              onChange={(e) => setQuickAiPrompt(e.target.value)}
+              placeholder='e.g. "Commercial E-FWD Big Step FWD shoot in Aberdeen next Thursday 10am-3pm, 2 interviews + 3 social reels, photographer needed"'
               style={{
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "var(--status-rejected-bg)",
-                border: "1px solid var(--status-rejected-border)",
-                color: "var(--status-rejected-text)",
+                flex: "1 1 280px",
+                minWidth: 0,
+                padding: "9px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+            <button
+              type="submit"
+              disabled={quickAiPrompt.trim().length < 8}
+              style={{
+                padding: "9px 16px",
+                borderRadius: "4px",
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
                 fontSize: "13px",
                 fontWeight: 600,
-                marginBottom: "10px",
+                cursor:
+                  quickAiPrompt.trim().length < 8 ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
               }}
             >
-              {aiTranscriptError}
-            </div>
-          )}
-
-          {aiTranscriptSuccess && (
-            <div
-              role="status"
-              style={{
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "var(--status-approved-bg)",
-                border: "1px solid var(--status-approved-border)",
-                color: "var(--status-approved-text)",
-                fontSize: "13px",
-                marginBottom: "10px",
-              }}
-            >
-              <strong>
-                Attached summary to{" "}
-                <a
-                  href={`/bookings/${encodeURIComponent(
-                    aiTranscriptSuccess.reference
-                  )}`}
-                  style={{ textDecoration: "underline", color: "inherit" }}
-                >
-                  {aiTranscriptSuccess.reference}
-                </a>
-              </strong>
-              <div
-                style={{
-                  marginTop: "4px",
-                  whiteSpace: "pre-wrap",
-                  fontSize: "12px",
-                }}
-              >
-                {aiTranscriptSuccess.summary}
-              </div>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={aiTranscriptBusy || aiTranscriptInput.trim().length < 10}
-            style={{
-              padding: "8px 16px",
-              borderRadius: "4px",
-              border: "none",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: aiTranscriptBusy ? "not-allowed" : "pointer",
-            }}
-          >
-            {aiTranscriptBusy ? "Processing & Attaching..." : "Attach to Booking"}
-          </button>
+              ✨ Build Booking &rarr;
+            </button>
+          </div>
         </form>
       )}
 
