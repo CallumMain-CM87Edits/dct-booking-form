@@ -37,6 +37,7 @@ export default function BookingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Staff / Production workflow state
   const [statusInput, setStatusInput] = useState<BookingStatus>("Pending");
   const [adminNotesInput, setAdminNotesInput] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
@@ -47,6 +48,7 @@ export default function BookingDetailPage() {
   const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
 
+  // Requester amend / postpone / cancel state
   const [showAmendForm, setShowAmendForm] = useState(false);
   const [amendDate, setAmendDate] = useState("");
   const [amendEndDate, setAmendEndDate] = useState("");
@@ -122,6 +124,13 @@ export default function BookingDetailPage() {
   }, [referenceParam]);
 
   const isStaffOrAdmin = user?.role === "ADMIN" || user?.role === "AV_STAFF";
+  const tierLabel =
+    user?.role === "ADMIN"
+      ? "Tier 1 Approver"
+      : user?.role === "AV_STAFF"
+      ? "Tier 2 Approver"
+      : null;
+
   const isOwner = Boolean(
     user &&
       booking &&
@@ -138,6 +147,53 @@ export default function BookingDetailPage() {
         ? prev.filter((id) => id !== memberId)
         : [...prev, memberId]
     );
+  };
+
+  const handleQuickDecision = async (nextStatus: "Approved" | "Rejected") => {
+    if (!booking || !isStaffOrAdmin) return;
+    if (
+      nextStatus === "Rejected" &&
+      !window.confirm(`Reject booking ${booking.reference}?`)
+    ) {
+      return;
+    }
+
+    setActionBusy(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: nextStatus,
+            adminNotes: adminNotesInput,
+          }),
+        }
+      );
+
+      const data = await res.json();
+      setActionBusy(false);
+
+      if (!res.ok) {
+        setError(data.error || `Failed to mark booking as ${nextStatus}.`);
+        return;
+      }
+
+      setBooking(data.booking);
+      syncFormState(data.booking);
+      setSuccessMsg(
+        nextStatus === "Approved"
+          ? `Booking ${booking.reference} approved.`
+          : `Booking ${booking.reference} rejected.`
+      );
+    } catch {
+      setActionBusy(false);
+      setError(`Network error while updating status to ${nextStatus}.`);
+    }
   };
 
   const handleRequesterAction = async (action: "postpone" | "cancel") => {
@@ -350,6 +406,7 @@ export default function BookingDetailPage() {
 
   return (
     <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px" }}>
+      {/* Top Navigation & Tier 1 / Tier 2 Quick Approve / Reject Bar */}
       <div
         style={{
           display: "flex",
@@ -360,7 +417,14 @@ export default function BookingDetailPage() {
           marginBottom: "18px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "10px",
+          }}
+        >
           <h1
             style={{
               fontSize: "22px",
@@ -371,6 +435,7 @@ export default function BookingDetailPage() {
           >
             {booking.reference}
           </h1>
+
           <span
             style={{
               display: "inline-flex",
@@ -388,6 +453,76 @@ export default function BookingDetailPage() {
             <span>{statusMeta.symbol}</span>
             <span>{statusMeta.label}</span>
           </span>
+
+          {isStaffOrAdmin && (
+            <div
+              style={{
+                display: "inline-flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "6px",
+                paddingLeft: "4px",
+              }}
+            >
+              {tierLabel && (
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    color: "var(--color-text-subtle)",
+                    backgroundColor: "var(--color-bg-card)",
+                    border: "1px solid var(--color-border)",
+                    borderRadius: "4px",
+                    padding: "3px 7px",
+                  }}
+                >
+                  {tierLabel}
+                </span>
+              )}
+
+              {booking.status !== "Approved" && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleQuickDecision("Approved")}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--status-approved-border)",
+                    backgroundColor: "var(--status-approved-bg)",
+                    color: "var(--status-approved-text)",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ✓ Approve
+                </button>
+              )}
+
+              {booking.status !== "Rejected" && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleQuickDecision("Rejected")}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--status-rejected-border)",
+                    backgroundColor: "var(--status-rejected-bg)",
+                    color: "var(--status-rejected-text)",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ✕ Reject
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div style={{ display: "flex", gap: "8px" }}>
@@ -460,6 +595,7 @@ export default function BookingDetailPage() {
         </div>
       )}
 
+      {/* Booking Overview Card */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -580,6 +716,7 @@ export default function BookingDetailPage() {
         )}
       </div>
 
+      {/* Requester / Owner Self-Service Controls: Amend, Postpone (+6m), or Cancel */}
       {canManageBooking && (
         <div
           style={{
@@ -948,6 +1085,7 @@ export default function BookingDetailPage() {
         </div>
       )}
 
+      {/* Review, Approval & Post-Production Workflow Form */}
       <form
         onSubmit={handleSaveChanges}
         style={{
