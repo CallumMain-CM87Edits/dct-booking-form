@@ -14,6 +14,7 @@ import {
   formatDisplayDate,
   getStatusMeta,
 } from "@/lib/utils";
+import type { ConflictItem } from "@/lib/conflicts";
 
 interface SessionUser {
   id: string;
@@ -46,6 +47,14 @@ export default function BookingDetailPage() {
   const [deliverablesInput, setDeliverablesInput] = useState("");
   const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
+
+  // Crew & Schedule Conflict tracking
+  const [crewConflictsByUserId, setCrewConflictsByUserId] = useState<
+    Record<string, ConflictItem[]>
+  >({});
+  const [photographerConflicts, setPhotographerConflicts] = useState<
+    ConflictItem[]
+  >([]);
 
   const [showAmendForm, setShowAmendForm] = useState(false);
   const [amendDate, setAmendDate] = useState("");
@@ -121,6 +130,41 @@ export default function BookingDetailPage() {
     };
   }, [referenceParam]);
 
+  // Fetch crew & photographer conflicts for this booking's date/time window
+  useEffect(() => {
+    if (!booking?.date) return;
+    let active = true;
+
+    async function loadBookingConflicts() {
+      if (!booking) return;
+      try {
+        const params = new URLSearchParams({
+          date: booking.date,
+          endDate: booking.endDate || booking.date,
+          timeRange: booking.timeRange || "",
+          photographerRequired: String(Boolean(booking.photographerRequired)),
+          excludeRef: booking.reference,
+        });
+        const res = await fetch(`/api/bookings/conflicts?${params.toString()}`);
+        if (!active || !res.ok) return;
+        const data = await res.json();
+        setCrewConflictsByUserId(data.crewConflictsByUserId || {});
+        setPhotographerConflicts(
+          Array.isArray(data.photographerConflicts)
+            ? data.photographerConflicts
+            : []
+        );
+      } catch {
+        // Ignore non-critical background conflict lookup errors
+      }
+    }
+
+    loadBookingConflicts();
+    return () => {
+      active = false;
+    };
+  }, [booking]);
+
   const isStaffOrAdmin = user?.role === "ADMIN" || user?.role === "AV_STAFF";
   const tierLabel =
     user?.role === "ADMIN"
@@ -138,6 +182,15 @@ export default function BookingDetailPage() {
           user.email.trim().toLowerCase())
   );
   const canManageBooking = isStaffOrAdmin || isOwner;
+
+  const selectedCrewConflicts = selectedStaffIds.flatMap((staffId) => {
+    const member = staffUsers.find((s) => s.id === staffId);
+    const clashes = crewConflictsByUserId[staffId] || [];
+    return clashes.map((c) => ({
+      memberName: member?.name || "Crew member",
+      conflict: c,
+    }));
+  });
 
   const toggleStaffMember = (memberId: string) => {
     setSelectedStaffIds((prev) =>
@@ -301,6 +354,16 @@ export default function BookingDetailPage() {
       selectedStaffIds.includes(s.id)
     );
 
+    const prevFrameio = (booking.frameioUrl || "").trim();
+    const prevSharepoint = (booking.sharepointUrl || "").trim();
+    const nextFrameio = frameioUrl.trim();
+    const nextSharepoint = sharepointUrl.trim();
+
+    const frameioAdded = Boolean(nextFrameio && nextFrameio !== prevFrameio);
+    const sharepointAdded = Boolean(
+      nextSharepoint && nextSharepoint !== prevSharepoint
+    );
+
     try {
       const res = await fetch(
         `/api/bookings/${encodeURIComponent(booking.reference)}`,
@@ -339,7 +402,22 @@ export default function BookingDetailPage() {
 
       setBooking(data.booking);
       syncFormState(data.booking);
-      setSuccessMsg("Booking record updated successfully.");
+
+      if (frameioAdded && sharepointAdded) {
+        setSuccessMsg(
+          "Booking updated — Frame.io review link and event images email alert sent to requester."
+        );
+      } else if (frameioAdded) {
+        setSuccessMsg(
+          "Booking updated — Frame.io review link email alert sent to requester."
+        );
+      } else if (sharepointAdded) {
+        setSuccessMsg(
+          "Booking updated — Event images email alert sent to requester."
+        );
+      } else {
+        setSuccessMsg("Booking record updated successfully.");
+      }
     } catch {
       setSaving(false);
       setError("Network error while saving changes.");
@@ -670,6 +748,31 @@ export default function BookingDetailPage() {
             </div>
           </div>
         </div>
+
+        {photographerConflicts.length > 0 && (
+          <div
+            role="alert"
+            style={{
+              padding: "10px 12px",
+              borderRadius: "6px",
+              backgroundColor: "#fef3c7",
+              border: "1px solid #f59e0b",
+              color: "#92400e",
+              fontSize: "12px",
+              fontWeight: 600,
+              marginBottom: "12px",
+            }}
+          >
+            Photographer Overlap Warning: Eve Conroy is also requested on{" "}
+            {photographerConflicts
+              .map(
+                (c) =>
+                  `${c.reference} (${formatDisplayDate(c.date)}, ${c.timeRange})`
+              )
+              .join("; ")}
+            .
+          </div>
+        )}
 
         <div
           style={{
@@ -1186,30 +1289,91 @@ export default function BookingDetailPage() {
                   Assigned Production Crew
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                  {staffUsers.map((member) => (
-                    <label
-                      key={member.id}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "6px 10px",
-                        borderRadius: "4px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--color-bg-canvas)",
-                        fontSize: "13px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedStaffIds.includes(member.id)}
-                        onChange={() => toggleStaffMember(member.id)}
-                      />
-                      {member.name}
-                    </label>
-                  ))}
+                  {staffUsers.map((member) => {
+                    const memberConflicts =
+                      crewConflictsByUserId[member.id] || [];
+                    const hasClash = memberConflicts.length > 0;
+                    const isChecked = selectedStaffIds.includes(member.id);
+
+                    return (
+                      <label
+                        key={member.id}
+                        title={
+                          hasClash
+                            ? `Already assigned to: ${memberConflicts
+                                .map((c) => `${c.reference} (${c.timeRange})`)
+                                .join(", ")}`
+                            : undefined
+                        }
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "6px 10px",
+                          borderRadius: "4px",
+                          border: hasClash
+                            ? "1px solid #f59e0b"
+                            : "1px solid var(--color-border)",
+                          backgroundColor: hasClash
+                            ? "#fef3c7"
+                            : "var(--color-bg-canvas)",
+                          color: hasClash ? "#92400e" : "var(--color-text-main)",
+                          fontSize: "13px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleStaffMember(member.id)}
+                        />
+                        <span>{member.name}</span>
+                        {hasClash && (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              padding: "1px 5px",
+                              borderRadius: "999px",
+                              backgroundColor: "#f59e0b",
+                              color: "#ffffff",
+                            }}
+                          >
+                            Booked ({memberConflicts.length})
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
+
+                {selectedCrewConflicts.length > 0 && (
+                  <div
+                    role="alert"
+                    style={{
+                      marginTop: "10px",
+                      padding: "10px 12px",
+                      borderRadius: "6px",
+                      backgroundColor: "#fef3c7",
+                      border: "1px solid #f59e0b",
+                      color: "#92400e",
+                      fontSize: "12px",
+                    }}
+                  >
+                    <strong>Crew Double-Booking Warning:</strong>
+                    <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                      {selectedCrewConflicts.map(({ memberName, conflict }, i) => (
+                        <li key={`${memberName}-${conflict.reference}-${i}`}>
+                          <strong>{memberName}</strong> is already assigned to{" "}
+                          <strong>{conflict.reference}</strong> ({conflict.brand} ·{" "}
+                          {conflict.bookingType}) on{" "}
+                          {formatDisplayDate(conflict.date)} ({conflict.timeRange},{" "}
+                          {conflict.locationLabel})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1230,7 +1394,7 @@ export default function BookingDetailPage() {
                     marginBottom: "4px",
                   }}
                 >
-                  Frame.io Review URL
+                  Frame.io Review URL (sends alert email when added)
                 </label>
                 <input
                   id="frameio-url"
@@ -1260,7 +1424,7 @@ export default function BookingDetailPage() {
                     marginBottom: "4px",
                   }}
                 >
-                  SharePoint / Final Assets URL
+                  SharePoint / Event Images URL (sends alert email when added)
                 </label>
                 <input
                   id="sharepoint-url"
@@ -1395,7 +1559,7 @@ export default function BookingDetailPage() {
             <textarea
               id="meeting-notes"
               rows={3}
-              placeholder="Review feedback, cut timestamps, sign-off notes, or attached AI transcript summaries..."
+              placeholder="Review feedback, cut timestamps, or sign-off notes..."
               value={meetingNotes}
               onChange={(e) => setMeetingNotes(e.target.value)}
               style={{

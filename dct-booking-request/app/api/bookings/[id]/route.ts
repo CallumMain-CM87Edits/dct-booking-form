@@ -10,6 +10,7 @@ import {
   updateBookingDetailsByUser,
 } from "@/lib/db";
 import { notifyBookingStatusChanged } from "@/lib/email";
+import { notifyBookingAssetLinksAdded } from "@/lib/asset-notifications";
 import { addSixMonthsIsoDate } from "@/lib/utils";
 import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
 
@@ -217,20 +218,46 @@ export async function PATCH(
         body.frameioUrl !== undefined ||
         body.sharepointUrl !== undefined)
     ) {
+      const nextStaffMasterUrl =
+        typeof body.staffMasterUrl === "string"
+          ? body.staffMasterUrl.trim() || null
+          : existing.staffMasterUrl || null;
+      const nextFrameioUrl =
+        typeof body.frameioUrl === "string"
+          ? body.frameioUrl.trim() || null
+          : existing.frameioUrl || null;
+      const nextSharepointUrl =
+        typeof body.sharepointUrl === "string"
+          ? body.sharepointUrl.trim() || null
+          : existing.sharepointUrl || null;
+
+      const prevFrameio = (existing.frameioUrl || "").trim();
+      const prevSharepoint = (existing.sharepointUrl || "").trim();
+
+      const frameioAddedUrl =
+        nextFrameioUrl && nextFrameioUrl !== prevFrameio
+          ? nextFrameioUrl
+          : null;
+      const sharepointAddedUrl =
+        nextSharepointUrl && nextSharepointUrl !== prevSharepoint
+          ? nextSharepointUrl
+          : null;
+
       await updateBookingDeliverableLinks(existing.reference, {
-        staffMasterUrl:
-          typeof body.staffMasterUrl === "string"
-            ? body.staffMasterUrl.trim() || null
-            : existing.staffMasterUrl || null,
-        frameioUrl:
-          typeof body.frameioUrl === "string"
-            ? body.frameioUrl.trim() || null
-            : existing.frameioUrl || null,
-        sharepointUrl:
-          typeof body.sharepointUrl === "string"
-            ? body.sharepointUrl.trim() || null
-            : existing.sharepointUrl || null,
+        staffMasterUrl: nextStaffMasterUrl,
+        frameioUrl: nextFrameioUrl,
+        sharepointUrl: nextSharepointUrl,
       });
+
+      if (frameioAddedUrl || sharepointAddedUrl) {
+        await notifyBookingAssetLinksAdded({
+          booking: existing,
+          frameioAddedUrl,
+          sharepointAddedUrl,
+          updatedByName: user.name,
+          origin: request.nextUrl.origin,
+        });
+      }
     }
 
     if (

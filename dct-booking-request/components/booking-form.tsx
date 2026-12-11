@@ -14,6 +14,8 @@ import {
   EFWD_FORMATS,
   LOCATION_MODES,
 } from "@/types/booking";
+import { formatDisplayDate } from "@/lib/utils";
+import type { ConflictItem } from "@/lib/conflicts";
 import { LocationSearch } from "./location-search";
 import { BookingSuccess } from "./booking-success";
 
@@ -36,6 +38,10 @@ export function BookingForm() {
   const [aiMissingInfo, setAiMissingInfo] = useState<string[]>([]);
   const [aiAppliedSummary, setAiAppliedSummary] = useState<string | null>(null);
   const [pendingAddress, setPendingAddress] = useState<string | null>(null);
+
+  // Schedule & Photographer Conflict state
+  const [scheduleOverlaps, setScheduleOverlaps] = useState<ConflictItem[]>([]);
+  const [photographerConflicts, setPhotographerConflicts] = useState<ConflictItem[]>([]);
 
   const getTodayISO = () => new Date().toISOString().split("T")[0];
 
@@ -74,6 +80,9 @@ export function BookingForm() {
   const selectedLocationMode = watch("locationMode");
   const startDateValue = watch("date");
   const endDateValue = watch("endDate");
+  const startTimeValue = watch("startTime");
+  const endTimeValue = watch("endTime");
+  const photographerRequiredValue = watch("photographerRequired");
 
   // Ensure locationAddress is applied once Physical Location mounts <LocationSearch>
   useEffect(() => {
@@ -85,6 +94,53 @@ export function BookingForm() {
       setPendingAddress(null);
     }
   }, [selectedLocationMode, pendingAddress, setValue]);
+
+  // Live check for schedule & photographer overlaps
+  useEffect(() => {
+    if (!startDateValue) {
+      setScheduleOverlaps([]);
+      setPhotographerConflicts([]);
+      return;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({
+          date: startDateValue,
+          endDate: endDateValue || startDateValue,
+          startTime: startTimeValue || "",
+          endTime: endTimeValue || "",
+          photographerRequired: String(Boolean(photographerRequiredValue)),
+        });
+
+        const res = await fetch(`/api/bookings/conflicts?${params.toString()}`);
+        if (!active || !res.ok) return;
+        const data = await res.json();
+        setScheduleOverlaps(
+          Array.isArray(data.scheduleOverlaps) ? data.scheduleOverlaps : []
+        );
+        setPhotographerConflicts(
+          Array.isArray(data.photographerConflicts)
+            ? data.photographerConflicts
+            : []
+        );
+      } catch {
+        // Ignore transient network errors for background conflict hints
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    startDateValue,
+    endDateValue,
+    startTimeValue,
+    endTimeValue,
+    photographerRequiredValue,
+  ]);
 
   const runAiBookingParser = useCallback(
     async (promptText: string) => {
@@ -782,6 +838,35 @@ export function BookingForm() {
               <option key={slot} value={slot} />
             ))}
           </datalist>
+
+          {scheduleOverlaps.length > 0 && (
+            <div
+              role="status"
+              style={{
+                marginTop: "12px",
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "#fef3c7",
+                border: "1px solid #f59e0b",
+                color: "#92400e",
+                fontSize: "12px",
+              }}
+            >
+              <strong>
+                Schedule Overlap Notice ({scheduleOverlaps.length} existing{" "}
+                {scheduleOverlaps.length === 1 ? "booking" : "bookings"} during this window):
+              </strong>
+              <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                {scheduleOverlaps.map((item) => (
+                  <li key={item.reference}>
+                    <strong>{item.reference}</strong> ({item.status}) — {item.brand} ·{" "}
+                    {item.bookingType} on {formatDisplayDate(item.date)} ({item.timeRange},{" "}
+                    {item.locationLabel})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </section>
 
@@ -856,6 +941,28 @@ export function BookingForm() {
               <div className={styles.checkboxHelp}>Request dedicated stills photographer alongside video production</div>
             </div>
           </label>
+
+          {photographerConflicts.length > 0 && (
+            <div
+              role="alert"
+              style={{
+                marginTop: "10px",
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "var(--status-rejected-bg)",
+                border: "1px solid var(--status-rejected-border)",
+                color: "var(--status-rejected-text)",
+                fontSize: "12px",
+                fontWeight: 600,
+              }}
+            >
+              Photographer Conflict: Eve Conroy is already requested on{" "}
+              {photographerConflicts
+                .map((c) => `${c.reference} (${formatDisplayDate(c.date)}, ${c.timeRange})`)
+                .join("; ")}
+              .
+            </div>
+          )}
         </div>
       </section>
 
