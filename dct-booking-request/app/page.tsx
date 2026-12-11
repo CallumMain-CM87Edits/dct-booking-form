@@ -11,6 +11,8 @@ interface SessionUser {
   role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
+const PAGE_SIZE = 15;
+
 export default function DashboardPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
@@ -21,12 +23,18 @@ export default function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [sortOrder, setSortOrder] = useState<
+    "UPCOMING_NEXT" | "DATE_DESC" | "SUBMITTED_DESC"
+  >("UPCOMING_NEXT");
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Workers AI Transcript Command Box state
   const [aiTranscriptOpen, setAiTranscriptOpen] = useState(false);
   const [aiTranscriptInput, setAiTranscriptInput] = useState("");
   const [aiTranscriptBusy, setAiTranscriptBusy] = useState(false);
-  const [aiTranscriptError, setAiTranscriptError] = useState<string | null>(null);
+  const [aiTranscriptError, setAiTranscriptError] = useState<string | null>(
+    null
+  );
   const [aiTranscriptSuccess, setAiTranscriptSuccess] = useState<{
     reference: string;
     summary: string;
@@ -91,6 +99,11 @@ export default function DashboardPage() {
       active = false;
     };
   }, []);
+
+  // Reset pagination to page 1 whenever filters, scope, sort, or search change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [ownerFilter, statusFilter, brandFilter, searchQuery, sortOrder]);
 
   const handleAttachTranscript = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,6 +199,8 @@ export default function DashboardPage() {
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const todayIso = new Date().toISOString().split("T")[0];
+
     return scopedBookings
       .filter((b) => {
         if (statusFilter === "ACTIVE") {
@@ -213,8 +228,51 @@ export default function DashboardPage() {
           (b.locationAddress || "").toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  }, [scopedBookings, statusFilter, brandFilter, searchQuery]);
+      .sort((a, b) => {
+        if (sortOrder === "SUBMITTED_DESC") {
+          return (b.submittedAt || "").localeCompare(a.submittedAt || "");
+        }
+        if (sortOrder === "DATE_DESC") {
+          return (b.date || "").localeCompare(a.date || "");
+        }
+
+        // Default: UPCOMING_NEXT
+        // Upcoming / active-today bookings sorted ascending (soonest first),
+        // followed by past bookings sorted descending (most recent past shoot first).
+        const aEffectiveEnd = (a.endDate || a.date || "").split("T")[0];
+        const bEffectiveEnd = (b.endDate || b.date || "").split("T")[0];
+        const aStart = (a.date || "").split("T")[0];
+        const bStart = (b.date || "").split("T")[0];
+
+        const aIsUpcoming = aEffectiveEnd >= todayIso;
+        const bIsUpcoming = bEffectiveEnd >= todayIso;
+
+        if (aIsUpcoming && !bIsUpcoming) return -1;
+        if (!aIsUpcoming && bIsUpcoming) return 1;
+
+        if (aIsUpcoming && bIsUpcoming) {
+          const startCmp = aStart.localeCompare(bStart);
+          if (startCmp !== 0) return startCmp;
+          return (a.timeRange || "").localeCompare(b.timeRange || "");
+        }
+
+        // Both in the past: most recent past shoot first
+        const pastCmp = bStart.localeCompare(aStart);
+        if (pastCmp !== 0) return pastCmp;
+        return (b.timeRange || "").localeCompare(a.timeRange || "");
+      });
+  }, [scopedBookings, statusFilter, brandFilter, searchQuery, sortOrder]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredBookings.length / PAGE_SIZE)
+  );
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const paginatedBookings = useMemo(() => {
+    const startIdx = (safeCurrentPage - 1) * PAGE_SIZE;
+    return filteredBookings.slice(startIdx, startIdx + PAGE_SIZE);
+  }, [filteredBookings, safeCurrentPage]);
 
   const handleCardFilterClick = (targetFilter: string) => {
     setStatusFilter((prev) => (prev === targetFilter ? "ACTIVE" : targetFilter));
@@ -252,6 +310,13 @@ export default function DashboardPage() {
       accentColor: "var(--color-primary)",
     },
   ];
+
+  const rangeStart =
+    filteredBookings.length === 0 ? 0 : (safeCurrentPage - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(
+    safeCurrentPage * PAGE_SIZE,
+    filteredBookings.length
+  );
 
   return (
     <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
@@ -414,8 +479,11 @@ export default function DashboardPage() {
             }}
           >
             Include the booking number or reference (e.g.,{" "}
-            <em>&ldquo;Here&rsquo;s a meeting transcript, add it to booking 270&rdquo;</em>)
-            and paste the transcript below.
+            <em>
+              &ldquo;Here&rsquo;s a meeting transcript, add it to booking
+              270&rdquo;
+            </em>
+            ) and paste the transcript below.
           </p>
 
           <textarea
@@ -478,7 +546,13 @@ export default function DashboardPage() {
                   {aiTranscriptSuccess.reference}
                 </a>
               </strong>
-              <div style={{ marginTop: "4px", whiteSpace: "pre-wrap", fontSize: "12px" }}>
+              <div
+                style={{
+                  marginTop: "4px",
+                  whiteSpace: "pre-wrap",
+                  fontSize: "12px",
+                }}
+              >
                 {aiTranscriptSuccess.summary}
               </div>
             </div>
@@ -695,6 +769,31 @@ export default function DashboardPage() {
           <option value="E-FWD">E-FWD</option>
         </select>
 
+        <select
+          aria-label="Sort bookings"
+          value={sortOrder}
+          onChange={(e) =>
+            setSortOrder(
+              e.target.value as
+                | "UPCOMING_NEXT"
+                | "DATE_DESC"
+                | "SUBMITTED_DESC"
+            )
+          }
+          style={{
+            padding: "7px 10px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-canvas)",
+            color: "var(--color-text-main)",
+            fontSize: "13px",
+          }}
+        >
+          <option value="UPCOMING_NEXT">Sort: Next Booking Set to Happen</option>
+          <option value="DATE_DESC">Sort: Latest Shoot Date First</option>
+          <option value="SUBMITTED_DESC">Sort: Recently Submitted First</option>
+        </select>
+
         <input
           type="search"
           placeholder="Search reference, requester, brief, or location..."
@@ -744,7 +843,7 @@ export default function DashboardPage() {
           <div style={{ padding: "24px", fontSize: "14px" }}>
             Loading bookings...
           </div>
-        ) : filteredBookings.length === 0 ? (
+        ) : paginatedBookings.length === 0 ? (
           <div
             style={{
               padding: "28px",
@@ -776,7 +875,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div>
-            {filteredBookings.map((booking, idx) => {
+            {paginatedBookings.map((booking, idx) => {
               const statusMeta = getStatusMeta(booking.status);
               const isMultiDay =
                 booking.endDate && booking.endDate !== booking.date;
@@ -791,7 +890,7 @@ export default function DashboardPage() {
                   style={{
                     padding: "14px 16px",
                     borderBottom:
-                      idx === filteredBookings.length - 1
+                      idx === paginatedBookings.length - 1
                         ? "none"
                         : "1px solid var(--color-border)",
                     display: "flex",
@@ -948,6 +1047,117 @@ export default function DashboardPage() {
                 </div>
               );
             })}
+
+            {/* Pagination Footer (15 per page) */}
+            {filteredBookings.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "12px",
+                  padding: "12px 16px",
+                  borderTop: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  fontSize: "13px",
+                }}
+              >
+                <span style={{ color: "var(--color-text-subtle)" }}>
+                  Showing <strong>{rangeStart}</strong>–<strong>{rangeEnd}</strong>{" "}
+                  of <strong>{filteredBookings.length}</strong> bookings
+                </span>
+
+                {totalPages > 1 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage <= 1}
+                      onClick={() =>
+                        setCurrentPage((p) => Math.max(1, p - 1))
+                      }
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "4px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--color-bg-card)",
+                        color: "var(--color-text-main)",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor:
+                          safeCurrentPage <= 1 ? "not-allowed" : "pointer",
+                        opacity: safeCurrentPage <= 1 ? 0.5 : 1,
+                      }}
+                    >
+                      &larr; Previous
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                      (pageNum) => {
+                        const isActive = pageNum === safeCurrentPage;
+                        return (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setCurrentPage(pageNum)}
+                            aria-current={isActive ? "page" : undefined}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: "4px",
+                              border: isActive
+                                ? "1px solid var(--color-primary)"
+                                : "1px solid var(--color-border)",
+                              backgroundColor: isActive
+                                ? "var(--color-primary)"
+                                : "var(--color-bg-card)",
+                              color: isActive
+                                ? "#ffffff"
+                                : "var(--color-text-main)",
+                              fontSize: "12px",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {pageNum}
+                          </button>
+                        );
+                      }
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage >= totalPages}
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "4px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--color-bg-card)",
+                        color: "var(--color-text-main)",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor:
+                          safeCurrentPage >= totalPages
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity: safeCurrentPage >= totalPages ? 0.5 : 1,
+                      }}
+                    >
+                      Next &rarr;
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
