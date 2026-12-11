@@ -94,7 +94,6 @@ export async function notifyBookingAssetLinksAdded(params: {
   )}`;
   const shootDateLabel = formatDisplayDate(booking.date);
 
-  // Build subject and exact requested notification lines
   let subject = "";
   const headlines: string[] = [];
 
@@ -198,8 +197,7 @@ export async function notifyBookingAssetLinksAdded(params: {
   await sendResendEmail({
     to: recipients,
     subject,
-    text: textLines.join("
-"),
+    text: textLines.join("\n"),
     html,
   });
 }
