@@ -22,12 +22,120 @@ interface WorkersAiBinding {
   ) => Promise<unknown>;
 }
 
+const MONTHS: Record<string, number> = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+};
+
+function resolveDateFromPrompt(
+  aiDateRaw: string,
+  prompt: string,
+  now: Date
+): string {
+  const todayIso = now.toISOString().split("T")[0];
+  const currentYear = now.getUTCFullYear();
+  const currentMonth = now.getUTCMonth() + 1;
+  const currentDay = now.getUTCDate();
+
+  // 1. Check if AI returned a valid YYYY-MM-DD; if year is in the past, roll forward to upcoming occurrence
+  const isoMatch = aiDateRaw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    let year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      if (year < currentYear) {
+        year =
+          month < currentMonth || (month === currentMonth && day < currentDay)
+            ? currentYear + 1
+            : currentYear;
+      }
+      return `${String(year).padStart(4, "0")}-${String(month).padStart(
+        2,
+        "0"
+      )}-${String(day).padStart(2, "0")}`;
+    }
+  }
+
+  // 2. Deterministic fallback from prompt text: "December 15" / "Dec 15th" / "15 December" / "15th Dec"
+  const monthFirst = prompt.match(
+    /\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i
+  );
+  const dayFirst = prompt.match(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s*(\d{4}))?\b/i
+  );
+
+  let monthNum = 0;
+  let dayNum = 0;
+  let explicitYear = 0;
+
+  if (monthFirst) {
+    monthNum = MONTHS[monthFirst[1].toLowerCase()] || 0;
+    dayNum = Number(monthFirst[2]);
+    explicitYear = monthFirst[3] ? Number(monthFirst[3]) : 0;
+  } else if (dayFirst) {
+    dayNum = Number(dayFirst[1]);
+    monthNum = MONTHS[dayFirst[2].toLowerCase()] || 0;
+    explicitYear = dayFirst[3] ? Number(dayFirst[3]) : 0;
+  }
+
+  if (monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31) {
+    const year =
+      explicitYear >= currentYear
+        ? explicitYear
+        : monthNum < currentMonth ||
+          (monthNum === currentMonth && dayNum < currentDay)
+        ? currentYear + 1
+        : currentYear;
+    return `${String(year).padStart(4, "0")}-${String(monthNum).padStart(
+      2,
+      "0"
+    )}-${String(dayNum).padStart(2, "0")}`;
+  }
+
+  // 3. Relative keywords ("tomorrow", "today")
+  if (/\btomorrow\b/i.test(prompt)) {
+    const d = new Date(now);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().split("T")[0];
+  }
+  if (/\btoday\b/i.test(prompt)) {
+    return todayIso;
+  }
+
+  return "";
+}
+
+function resolveLocationFromPrompt(
+  aiAddressRaw: string,
+  prompt: string
+): string {
+  if (aiAddressRaw.trim()) return aiAddressRaw.trim();
+
+  // Fallback regex for phrases like "at 3T base in Aberdeen" or "in Aberdeen"
+  const atMatch = prompt.match(
+    /\b(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)\vert{}[.,;]\vert{}$)/i
+  );
+  if (atMatch && atMatch[1]) {
+    return atMatch[1].trim();
+  }
+  return "";
+}
+
 function unwrapAiPayload(aiResponse: unknown): Record<string, unknown> | null {
   if (!aiResponse || typeof aiResponse !== "object") return null;
 
   const obj = aiResponse as Record<string, unknown>;
-
-  // Workers AI often returns { response: { ... } } or { response: "{...}" }
   const candidate =
     obj.response !== undefined
       ? obj.response
@@ -72,20 +180,20 @@ function unwrapAiPayload(aiResponse: unknown): Record<string, unknown> | null {
 
 function normalizeExtractedFields(
   raw: Record<string, unknown>,
-  originalPrompt: string
+  originalPrompt: string,
+  now: Date
 ) {
   const promptLower = originalPrompt.toLowerCase();
 
-  // 1. Detect E-FWD format first so mentioning "big step fwd" automatically sets brand = "E-FWD"
+  // 1. E-FWD Format & Brand
   const rawFormat = String(raw.efwdFormat || "").trim().toUpperCase();
   let matchedFormat =
     EFWD_FORMATS.find((f) => f === rawFormat) ||
     EFWD_FORMATS.find((f) => promptLower.includes(f.toLowerCase())) ||
     "";
 
-  // 2. Brand
   const rawBrand = String(raw.brand || "").trim();
-  let brand: "Energy Voice" | "E-FWD" =
+  const brand: "Energy Voice" | "E-FWD" =
     rawBrand === "E-FWD" ||
     matchedFormat !== "" ||
     promptLower.includes("e-fwd") ||
@@ -97,7 +205,7 @@ function normalizeExtractedFields(
     matchedFormat = "";
   }
 
-  // 3. Classification
+  // 2. Classification
   const rawClass = String(raw.classification || "").trim();
   const classification: "Editorial" | "Commercial" =
     rawClass === "Commercial" ||
@@ -105,30 +213,49 @@ function normalizeExtractedFields(
       ? "Commercial"
       : "Editorial";
 
-  // 4. Booking Type
+  // 3. Booking Type
   const rawType = String(raw.bookingType || "").trim();
   const bookingType =
     BOOKING_TYPES.find((t) => t.toLowerCase() === rawType.toLowerCase()) ||
     "Record and Edit";
 
-  // 5. Location
-  const rawAddress = String(raw.locationAddress || "").trim();
-  const rawLocMode = String(raw.locationMode || "").trim();
+  // 4. Date resolution (AI + deterministic fallback)
+  const resolvedStartDate = resolveDateFromPrompt(
+    String(raw.date || ""),
+    originalPrompt,
+    now
+  );
+  const resolvedEndDate =
+    resolveDateFromPrompt(String(raw.endDate || ""), originalPrompt, now) ||
+    resolvedStartDate;
+
+  // 5. Location resolution (AI + deterministic fallback)
+  const resolvedAddress = resolveLocationFromPrompt(
+    String(raw.locationAddress || ""),
+    originalPrompt
+  );
+  const isExplicitlyOnline = /\b(online only|teams|zoom|remote|virtual)\b/i.test(
+    originalPrompt
+  );
   const locationMode: "Physical Location" | "Online Only" =
-    rawLocMode === "Physical Location" || rawAddress.length > 0
+    !isExplicitlyOnline &&
+    (String(raw.locationMode || "").trim() === "Physical Location" ||
+      resolvedAddress.length > 0)
       ? "Physical Location"
       : "Online Only";
 
   // 6. Photographer
-  const photographerRequired =
-    typeof raw.photographerRequired === "boolean"
-      ? raw.photographerRequired
-      : /\b(photographer|photography|stills|eve conroy)\b/i.test(originalPrompt) &&
-        !/\b(no|without|don't need|do not need)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
-          originalPrompt
-        );
+  const explicitNoPhoto =
+    /\b(no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
+      originalPrompt
+    );
+  const photographerRequired = explicitNoPhoto
+    ? false
+    : typeof raw.photographerRequired === "boolean"
+    ? raw.photographerRequired
+    : /\b(photographer|photography|stills|eve conroy)\b/i.test(originalPrompt);
 
-  // 7. Booking Details fallback so it is never blank
+  // 7. Booking Details
   const bookingDetails =
     String(raw.bookingDetails || "").trim() || originalPrompt.trim();
 
@@ -139,12 +266,12 @@ function normalizeExtractedFields(
     bookingType,
     bookingDetails,
     deliverables: String(raw.deliverables || "").trim(),
-    date: String(raw.date || "").trim(),
-    endDate: String(raw.endDate || "").trim(),
+    date: resolvedStartDate,
+    endDate: resolvedEndDate,
     startTime: String(raw.startTime || "").trim(),
     endTime: String(raw.endTime || "").trim(),
     locationMode,
-    locationAddress: locationMode === "Physical Location" ? rawAddress : "",
+    locationAddress: locationMode === "Physical Location" ? resolvedAddress : "",
     photographerRequired,
     notes: String(raw.notes || "").trim(),
     missingInfo: Array.isArray(raw.missingInfo)
@@ -196,8 +323,8 @@ export async function POST(request: NextRequest) {
 
     const systemPrompt = [
       "You are a video production booking assistant for Energy Voice and E-FWD.",
-      `Today's date is ${dayOfWeek}, ${todayIso}. Resolve dates like 'December 15' or 'next Thursday' into YYYY-MM-DD (using the next upcoming occurrence of that date).`,
-      "Extract a structured booking from the user's request and return ONLY a flat JSON object with these exact top-level keys:",
+      `Today's exact date is ${dayOfWeek}, ${todayIso}.`,
+      "Convert the user's request into a flat JSON object with these exact keys:",
       JSON.stringify({
         classification: "Editorial | Commercial",
         brand: "Energy Voice | E-FWD",
@@ -205,15 +332,15 @@ export async function POST(request: NextRequest) {
         bookingType: `One of [${BOOKING_TYPES.join(", ")}]`,
         bookingDetails: "Clear 2-3 sentence production brief describing the client/subject, series, and shoot",
         deliverables: "Expected video/social deliverables if mentioned, otherwise ''",
-        date: "YYYY-MM-DD start date",
-        endDate: "YYYY-MM-DD end date (same as date for single-day shoots)",
+        date: `YYYY-MM-DD start date (relative to ${todayIso})`,
+        endDate: `YYYY-MM-DD end date (same as date for single-day shoots)`,
         startTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         endTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         locationMode: "Physical Location | Online Only",
         locationAddress: "Full venue/building and city (e.g. '3T Base, Aberdeen'), or '' if online",
         photographerRequired: false,
         notes: "Any extra logistical notes",
-        missingInfo: ["Short reminders for any key fields still missing (e.g. 'Confirm shoot start and end times')"],
+        missingInfo: ["Short reminders for any key fields still missing"],
       }),
       `Allowed classifications: ${CLASSIFICATIONS.join(", ")}.`,
       `Allowed brands: ${BRANDS.join(", ")}. If any E-FWD format (such as BIG STEP FWD, FWD THINKING, LINKEDIN CINEMATIC SHOWCASE, FWD BUSINESS FILM) is mentioned, set brand to 'E-FWD' and efwdFormat to that exact uppercase format.`,
@@ -237,7 +364,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const normalized = normalizeExtractedFields(unwrapped, rawText);
+    const normalized = normalizeExtractedFields(unwrapped, rawText, now);
     return NextResponse.json({ result: normalized }, { status: 200 });
   } catch (err: unknown) {
     const message =
