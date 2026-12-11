@@ -61,11 +61,18 @@ export const bookingFormSchema = z.object({
   deliverables: z.string().optional(),
   date: z.string().min(1, "Date is required"),
   endDate: z.string().optional(),
-  timeRange: z.string().min(1, "Time range is required"),
+  startTime: z.string().optional(),
+  endTime: z.string().optional(),
+  timeRange: z.string().optional(),
   locationMode: z.enum(LOCATION_MODES),
   locationAddress: z.string().optional(),
+  locationLatitude: z.union([z.number(), z.string()]).optional(),
+  locationLongitude: z.union([z.number(), z.string()]).optional(),
   photographerRequired: z.boolean().default(false),
-  additionalStaff: z.string().optional(),
+  additionalStaff: z.union([z.string(), z.array(z.string())]).optional(),
+  staffMasterUrl: z.string().optional(),
+  meetingTranscriptUrl: z.string().optional(),
+  meetingNotes: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -88,6 +95,8 @@ export interface BookingSubmissionResult {
   timeRange: string;
   locationMode: LocationMode;
   locationAddress?: string;
+  locationLatitude?: number | string;
+  locationLongitude?: number | string;
   photographerRequired: boolean;
   additionalStaff?: string;
   assignedStaff: AssignedStaffMember[];
