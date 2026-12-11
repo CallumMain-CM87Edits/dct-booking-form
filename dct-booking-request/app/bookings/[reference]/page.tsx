@@ -9,7 +9,11 @@ import {
   BookingStatus,
   BookingSubmissionResult,
 } from "@/types/booking";
-import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
+import {
+  addSixMonthsIsoDate,
+  formatDisplayDate,
+  getStatusMeta,
+} from "@/lib/utils";
 
 interface SessionUser {
   id: string;
@@ -29,6 +33,7 @@ export default function BookingDetailPage() {
   const [staffUsers, setStaffUsers] = useState<AssignedStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -41,6 +46,36 @@ export default function BookingDetailPage() {
   const [deliverablesInput, setDeliverablesInput] = useState("");
   const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
+
+  const [showAmendForm, setShowAmendForm] = useState(false);
+  const [amendDate, setAmendDate] = useState("");
+  const [amendEndDate, setAmendEndDate] = useState("");
+  const [amendTimeRange, setAmendTimeRange] = useState("");
+  const [amendLocationMode, setAmendLocationMode] = useState("Physical Location");
+  const [amendLocationAddress, setAmendLocationAddress] = useState("");
+  const [amendDetails, setAmendDetails] = useState("");
+  const [amendNotes, setAmendNotes] = useState("");
+  const [actionReason, setActionReason] = useState("");
+
+  const syncFormState = (b: BookingSubmissionResult) => {
+    setStatusInput(b.status);
+    setAdminNotesInput(b.adminNotes || "");
+    setSelectedStaffIds((b.assignedStaff || []).map((s) => s.id));
+    setStaffMasterUrl(b.staffMasterUrl || "");
+    setFrameioUrl(b.frameioUrl || "");
+    setSharepointUrl(b.sharepointUrl || "");
+    setDeliverablesInput(b.deliverables || "");
+    setMeetingTranscriptUrl(b.meetingTranscriptUrl || "");
+    setMeetingNotes(b.meetingNotes || "");
+
+    setAmendDate(b.date || "");
+    setAmendEndDate(b.endDate || b.date || "");
+    setAmendTimeRange(b.timeRange || "");
+    setAmendLocationMode(b.locationMode || "Physical Location");
+    setAmendLocationAddress(b.locationAddress || "");
+    setAmendDetails(b.bookingDetails || "");
+    setAmendNotes(b.notes || "");
+  };
 
   useEffect(() => {
     if (!referenceParam) return;
@@ -70,16 +105,7 @@ export default function BookingDetailPage() {
         const b: BookingSubmissionResult = data.booking;
         setBooking(b);
         setStaffUsers(Array.isArray(data.staffUsers) ? data.staffUsers : []);
-
-        setStatusInput(b.status);
-        setAdminNotesInput(b.adminNotes || "");
-        setSelectedStaffIds((b.assignedStaff || []).map((s) => s.id));
-        setStaffMasterUrl(b.staffMasterUrl || "");
-        setFrameioUrl(b.frameioUrl || "");
-        setSharepointUrl(b.sharepointUrl || "");
-        setDeliverablesInput(b.deliverables || "");
-        setMeetingTranscriptUrl(b.meetingTranscriptUrl || "");
-        setMeetingNotes(b.meetingNotes || "");
+        syncFormState(b);
         setLoading(false);
       } catch {
         if (active) {
@@ -96,6 +122,15 @@ export default function BookingDetailPage() {
   }, [referenceParam]);
 
   const isStaffOrAdmin = user?.role === "ADMIN" || user?.role === "AV_STAFF";
+  const isOwner = Boolean(
+    user &&
+      booking &&
+      (booking.requesterEmail?.trim().toLowerCase() ===
+        user.email.trim().toLowerCase() ||
+        booking.createdByEmail?.trim().toLowerCase() ===
+          user.email.trim().toLowerCase())
+  );
+  const canManageBooking = isStaffOrAdmin || isOwner;
 
   const toggleStaffMember = (memberId: string) => {
     setSelectedStaffIds((prev) =>
@@ -103,6 +138,102 @@ export default function BookingDetailPage() {
         ? prev.filter((id) => id !== memberId)
         : [...prev, memberId]
     );
+  };
+
+  const handleRequesterAction = async (action: "postpone" | "cancel") => {
+    if (!booking) return;
+    const previewDate = formatDisplayDate(addSixMonthsIsoDate(booking.date));
+    const confirmText =
+      action === "postpone"
+        ? `Postpone ${booking.reference}? This will mark the booking as Postponed and automatically move the date 6 months forward to ${previewDate}.`
+        : `Cancel ${booking.reference}? This will mark the booking as Cancelled / Rejected.`;
+
+    if (!window.confirm(confirmText)) return;
+
+    setActionBusy(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requesterAction: action,
+            reason: actionReason.trim(),
+          }),
+        }
+      );
+
+      const data = await res.json();
+      setActionBusy(false);
+
+      if (!res.ok) {
+        setError(data.error || `Failed to ${action} booking.`);
+        return;
+      }
+
+      setBooking(data.booking);
+      syncFormState(data.booking);
+      setActionReason("");
+      setSuccessMsg(
+        action === "postpone"
+          ? `Booking postponed — date moved forward 6 months to ${formatDisplayDate(
+              data.booking.date
+            )}.`
+          : "Booking has been cancelled."
+      );
+    } catch {
+      setActionBusy(false);
+      setError(`Network error while trying to ${action} booking.`);
+    }
+  };
+
+  const handleAmendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!booking) return;
+    setActionBusy(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            resubmitByUser: true,
+            date: amendDate,
+            endDate: amendEndDate || amendDate,
+            timeRange: amendTimeRange,
+            locationMode: amendLocationMode,
+            locationAddress:
+              amendLocationMode === "Online Only" ? "" : amendLocationAddress,
+            bookingDetails: amendDetails,
+            notes: amendNotes,
+          }),
+        }
+      );
+
+      const data = await res.json();
+      setActionBusy(false);
+
+      if (!res.ok) {
+        setError(data.error || "Failed to submit booking amendment.");
+        return;
+      }
+
+      setBooking(data.booking);
+      syncFormState(data.booking);
+      setShowAmendForm(false);
+      setSuccessMsg("Booking amended and saved.");
+    } catch {
+      setActionBusy(false);
+      setError("Network error while saving amendment.");
+    }
   };
 
   const handleSaveChanges = async (e: React.FormEvent) => {
@@ -153,6 +284,7 @@ export default function BookingDetailPage() {
       }
 
       setBooking(data.booking);
+      syncFormState(data.booking);
       setSuccessMsg("Booking record updated successfully.");
     } catch {
       setSaving(false);
@@ -212,10 +344,12 @@ export default function BookingDetailPage() {
 
   const statusMeta = getStatusMeta(booking.status);
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
+  const postponedPreviewDate = formatDisplayDate(
+    addSixMonthsIsoDate(booking.date)
+  );
 
   return (
     <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px" }}>
-      {/* Top Navigation */}
       <div
         style={{
           display: "flex",
@@ -326,7 +460,6 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-      {/* Booking Overview Card */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -439,14 +572,382 @@ export default function BookingDetailPage() {
               border: "1px solid var(--color-border)",
               fontSize: "12px",
               color: "var(--color-text-subtle)",
+              whiteSpace: "pre-wrap",
             }}
           >
-            <strong>Notes / Legacy Metadata:</strong> {booking.notes}
+            <strong>Notes / Activity Log:</strong> {booking.notes}
           </div>
         )}
       </div>
 
-      {/* Review, Approval & Post-Production Workflow Form */}
+      {canManageBooking && (
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "20px",
+            marginBottom: "20px",
+            boxShadow: "var(--shadow-card)",
+          }}
+        >
+          <h2 style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 6px" }}>
+            Manage Booking Request
+          </h2>
+          <p
+            style={{
+              fontSize: "13px",
+              color: "var(--color-text-subtle)",
+              margin: "0 0 14px",
+            }}
+          >
+            Amend details, postpone this booking automatically by 6 months (to{" "}
+            <strong>{postponedPreviewDate}</strong>), or cancel the request.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px",
+              alignItems: "center",
+              marginBottom: showAmendForm ? "16px" : 0,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowAmendForm((prev) => !prev)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {showAmendForm ? "Close Amend Form" : "✎ Amend Booking"}
+            </button>
+
+            <input
+              type="text"
+              placeholder="Optional reason for postponing or cancelling..."
+              value={actionReason}
+              onChange={(e) => setActionReason(e.target.value)}
+              style={{
+                flex: "1 1 220px",
+                minWidth: 0,
+                padding: "8px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => handleRequesterAction("postpone")}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid #d8b4fe",
+                backgroundColor: "#f3e8ff",
+                color: "#6b21a8",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor: actionBusy ? "not-allowed" : "pointer",
+              }}
+            >
+              ⏸ Postpone (+6 Months)
+            </button>
+
+            <button
+              type="button"
+              disabled={actionBusy || booking.status === "Rejected"}
+              onClick={() => handleRequesterAction("cancel")}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "4px",
+                border: "1px solid var(--status-rejected-border)",
+                backgroundColor: "var(--status-rejected-bg)",
+                color: "var(--status-rejected-text)",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor:
+                  actionBusy || booking.status === "Rejected"
+                    ? "not-allowed"
+                    : "pointer",
+              }}
+            >
+              ✕ Cancel Booking
+            </button>
+          </div>
+
+          {showAmendForm && (
+            <form
+              onSubmit={handleAmendSubmit}
+              style={{
+                paddingTop: "16px",
+                borderTop: "1px solid var(--color-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <label
+                    htmlFor="amend-date"
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Start Date
+                  </label>
+                  <input
+                    id="amend-date"
+                    type="date"
+                    required
+                    value={amendDate}
+                    onChange={(e) => setAmendDate(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "7px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--color-bg-canvas)",
+                      color: "var(--color-text-main)",
+                      fontSize: "13px",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="amend-end-date"
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    End Date
+                  </label>
+                  <input
+                    id="amend-end-date"
+                    type="date"
+                    value={amendEndDate}
+                    onChange={(e) => setAmendEndDate(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "7px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--color-bg-canvas)",
+                      color: "var(--color-text-main)",
+                      fontSize: "13px",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="amend-time"
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Time Range
+                  </label>
+                  <input
+                    id="amend-time"
+                    type="text"
+                    required
+                    value={amendTimeRange}
+                    onChange={(e) => setAmendTimeRange(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "7px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--color-bg-canvas)",
+                      color: "var(--color-text-main)",
+                      fontSize: "13px",
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <label
+                    htmlFor="amend-loc-mode"
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Location Mode
+                  </label>
+                  <select
+                    id="amend-loc-mode"
+                    value={amendLocationMode}
+                    onChange={(e) => setAmendLocationMode(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "7px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid var(--color-border)",
+                      backgroundColor: "var(--color-bg-canvas)",
+                      color: "var(--color-text-main)",
+                      fontSize: "13px",
+                    }}
+                  >
+                    <option value="Physical Location">Physical Location</option>
+                    <option value="Online Only">Online Only</option>
+                  </select>
+                </div>
+
+                {amendLocationMode !== "Online Only" && (
+                  <div>
+                    <label
+                      htmlFor="amend-loc-address"
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Venue / Address
+                    </label>
+                    <input
+                      id="amend-loc-address"
+                      type="text"
+                      value={amendLocationAddress}
+                      onChange={(e) => setAmendLocationAddress(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "7px 10px",
+                        borderRadius: "4px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--color-bg-canvas)",
+                        color: "var(--color-text-main)",
+                        fontSize: "13px",
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="amend-details"
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Amended Booking Brief &amp; Details
+                </label>
+                <textarea
+                  id="amend-details"
+                  rows={3}
+                  required
+                  value={amendDetails}
+                  onChange={(e) => setAmendDetails(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "13px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="amend-notes"
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    marginBottom: "4px",
+                  }}
+                >
+                  Amendment Notes
+                </label>
+                <input
+                  id="amend-notes"
+                  type="text"
+                  value={amendNotes}
+                  onChange={(e) => setAmendNotes(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "7px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-bg-canvas)",
+                    color: "var(--color-text-main)",
+                    fontSize: "13px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={actionBusy}
+                  style={{
+                    padding: "8px 16px",
+                    borderRadius: "4px",
+                    border: "none",
+                    backgroundColor: "var(--color-primary)",
+                    color: "#ffffff",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {actionBusy ? "Saving Amendment..." : "Save Amendment"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
       <form
         onSubmit={handleSaveChanges}
         style={{
@@ -504,6 +1005,7 @@ export default function BookingDetailPage() {
                   <option value="Pending">Pending</option>
                   <option value="Approved">Approved</option>
                   <option value="Amended">Amended (Request Changes)</option>
+                  <option value="Postponed">Postponed (+6 Months)</option>
                   <option value="Rejected">Rejected / Cancelled</option>
                 </select>
               </div>
@@ -630,7 +1132,7 @@ export default function BookingDetailPage() {
                 <input
                   id="sharepoint-url"
                   type="url"
-                  placeholder="https://dcthomsongroup.sharepoint.com/..."
+                  placeholder="https://..."
                   value={sharepointUrl}
                   onChange={(e) => setSharepointUrl(e.target.value)}
                   style={{
@@ -776,24 +1278,26 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
-        <div>
-          <button
-            type="submit"
-            disabled={saving}
-            style={{
-              padding: "10px 18px",
-              borderRadius: "4px",
-              border: "none",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
-              fontSize: "14px",
-              fontWeight: 600,
-              cursor: saving ? "not-allowed" : "pointer",
-            }}
-          >
-            {saving ? "Saving..." : "Save Booking Updates"}
-          </button>
-        </div>
+        {canManageBooking && (
+          <div>
+            <button
+              type="submit"
+              disabled={saving}
+              style={{
+                padding: "10px 18px",
+                borderRadius: "4px",
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontSize: "14px",
+                fontWeight: 600,
+                cursor: saving ? "not-allowed" : "pointer",
+              }}
+            >
+              {saving ? "Saving..." : "Save Booking Updates"}
+            </button>
+          </div>
+        )}
       </form>
     </div>
   );

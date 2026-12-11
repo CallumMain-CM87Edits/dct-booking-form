@@ -91,7 +91,7 @@ function LoginForm() {
           margin: "0 0 18px",
         }}
       >
-        Sign in with your DC Thomson / Energy Voice booking account.
+        Sign in with your Energy Video Production System account.
       </p>
 
       {error && (

@@ -1,27 +1,38 @@
-import { BookingBrand, BookingStatus } from "@/types/booking";
+import { BookingStatus } from "@/types/booking";
 
-export function generateBookingReference(
-  brand: BookingBrand,
-  isoDate: string
-): string {
-  const prefix = brand === "Energy Voice" ? "EV" : "EFWD";
-  const compactDate = isoDate.replace(/-/g, "");
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let suffix = "";
-  const randomBytes = crypto.getRandomValues(new Uint8Array(4));
-  for (let i = 0; i < 4; i++) {
-    suffix += chars[randomBytes[i] % chars.length];
-  }
-  return `${prefix}-${compactDate}-${suffix}`;
+export function formatDisplayDate(isoDate?: string | null): string {
+  if (!isoDate) return "";
+  const parts = isoDate.split("T")[0].split("-");
+  if (parts.length !== 3) return isoDate;
+  const [year, month, day] = parts;
+  return `${day}/${month}/${year}`;
 }
 
-export function getStatusMeta(status: BookingStatus): {
-  label: string;
-  symbol: string;
-  bgVar: string;
-  borderVar: string;
-  textVar: string;
-} {
+export function addSixMonthsIsoDate(isoDate?: string | null): string {
+  if (!isoDate) return "";
+  const clean = isoDate.split("T")[0];
+  const parts = clean.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return clean;
+  }
+
+  const [year, month, day] = parts;
+  const targetZeroMonth = month - 1 + 6;
+  const targetYear = year + Math.floor(targetZeroMonth / 12);
+  const targetMonth = (targetZeroMonth % 12) + 1;
+
+  const maxDaysInTargetMonth = new Date(
+    Date.UTC(targetYear, targetMonth, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(day, maxDaysInTargetMonth);
+
+  return `${String(targetYear).padStart(4, "0")}-${String(targetMonth).padStart(
+    2,
+    "0"
+  )}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+export function getStatusMeta(status: BookingStatus | string) {
   switch (status) {
     case "Approved":
       return {
@@ -35,13 +46,21 @@ export function getStatusMeta(status: BookingStatus): {
       return {
         label: "Amended",
         symbol: "✎",
-        bgVar: "var(--status-amended-bg)",
-        borderVar: "var(--status-amended-border)",
-        textVar: "var(--status-amended-text)",
+        bgVar: "var(--status-amended-bg, #eff6ff)",
+        borderVar: "var(--status-amended-border, #93c5fd)",
+        textVar: "var(--status-amended-text, #1d4ed8)",
+      };
+    case "Postponed":
+      return {
+        label: "Postponed",
+        symbol: "⏸",
+        bgVar: "#f3e8ff",
+        borderVar: "#d8b4fe",
+        textVar: "#6b21a8",
       };
     case "Rejected":
       return {
-        label: "Rejected",
+        label: "Cancelled / Rejected",
         symbol: "✕",
         bgVar: "var(--status-rejected-bg)",
         borderVar: "var(--status-rejected-border)",
@@ -51,17 +70,10 @@ export function getStatusMeta(status: BookingStatus): {
     default:
       return {
         label: "Pending",
-        symbol: "◷",
-        bgVar: "var(--status-pending-bg)",
-        borderVar: "var(--status-pending-border)",
-        textVar: "var(--status-pending-text)",
+        symbol: "●",
+        bgVar: "var(--status-pending-bg, #fef3c7)",
+        borderVar: "var(--status-pending-border, #fcd34d)",
+        textVar: "var(--status-pending-text, #b45309)",
       };
   }
-}
-
-export function formatDisplayDate(isoDate: string): string {
-  if (!isoDate) return "";
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }

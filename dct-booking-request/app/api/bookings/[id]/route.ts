@@ -10,6 +10,7 @@ import {
   updateBookingDetailsByUser,
 } from "@/lib/db";
 import { notifyBookingStatusChanged } from "@/lib/email";
+import { addSixMonthsIsoDate } from "@/lib/utils";
 import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
 
 export const runtime = "edge";
@@ -76,8 +77,94 @@ export async function PATCH(
 
     const body = await request.json();
     const isStaffOrAdmin = user.role === "ADMIN" || user.role === "AV_STAFF";
+    const userEmail = user.email.trim().toLowerCase();
+    const isOwner =
+      existing.requesterEmail?.trim().toLowerCase() === userEmail ||
+      existing.createdByEmail?.trim().toLowerCase() === userEmail;
 
-    // 1. Admin / AV Staff status decision (Approved / Amended / Rejected / Pending)
+    if (!isStaffOrAdmin && !isOwner) {
+      return NextResponse.json(
+        { error: "You can only modify bookings you requested." },
+        { status: 403 }
+      );
+    }
+
+    if (body.requesterAction === "postpone" && (isOwner || isStaffOrAdmin)) {
+      const nextDate = addSixMonthsIsoDate(existing.date);
+      const nextEndDate = addSixMonthsIsoDate(existing.endDate || existing.date);
+      const reasonNote =
+        typeof body.reason === "string" && body.reason.trim()
+          ? `Postponed by ${user.name} (+6 months to ${nextDate}): ${body.reason.trim()}`
+          : `Postponed by ${user.name} (+6 months to ${nextDate})`;
+      const mergedNotes = existing.notes
+        ? `${existing.notes}\n${reasonNote}`
+        : reasonNote;
+
+      await updateBookingDetailsByUser(existing.reference, {
+        bookingDetails: existing.bookingDetails,
+        deliverables: existing.deliverables,
+        date: nextDate,
+        endDate: nextEndDate,
+        timeRange: existing.timeRange,
+        locationMode: existing.locationMode,
+        locationAddress: existing.locationAddress,
+        photographerRequired: existing.photographerRequired,
+        notes: mergedNotes,
+      });
+
+      await updateBookingDecision(existing.reference, "Postponed", reasonNote);
+
+      if (existing.status !== "Postponed") {
+        await notifyBookingStatusChanged({
+          booking: { ...existing, date: nextDate, endDate: nextEndDate },
+          previousStatus: existing.status,
+          newStatus: "Postponed",
+          adminNotes: reasonNote,
+          origin: request.nextUrl.origin,
+        });
+      }
+
+      const updated = await findBookingByRef(existing.reference);
+      return NextResponse.json({ booking: updated }, { status: 200 });
+    }
+
+    if (body.requesterAction === "cancel" && (isOwner || isStaffOrAdmin)) {
+      const reasonNote =
+        typeof body.reason === "string" && body.reason.trim()
+          ? `Cancelled by ${user.name}: ${body.reason.trim()}`
+          : `Cancelled by ${user.name}`;
+      const mergedNotes = existing.notes
+        ? `${existing.notes}\n${reasonNote}`
+        : reasonNote;
+
+      await updateBookingDetailsByUser(existing.reference, {
+        bookingDetails: existing.bookingDetails,
+        deliverables: existing.deliverables,
+        date: existing.date,
+        endDate: existing.endDate || existing.date,
+        timeRange: existing.timeRange,
+        locationMode: existing.locationMode,
+        locationAddress: existing.locationAddress,
+        photographerRequired: existing.photographerRequired,
+        notes: mergedNotes,
+      });
+
+      await updateBookingDecision(existing.reference, "Rejected", reasonNote);
+
+      if (existing.status !== "Rejected") {
+        await notifyBookingStatusChanged({
+          booking: existing,
+          previousStatus: existing.status,
+          newStatus: "Rejected",
+          adminNotes: reasonNote,
+          origin: request.nextUrl.origin,
+        });
+      }
+
+      const updated = await findBookingByRef(existing.reference);
+      return NextResponse.json({ booking: updated }, { status: 200 });
+    }
+
     if (typeof body.status === "string" && isStaffOrAdmin) {
       const nextStatus = body.status as BookingStatus;
       if (!BOOKING_STATUSES.includes(nextStatus)) {
@@ -90,11 +177,28 @@ export async function PATCH(
       const adminNotes =
         typeof body.adminNotes === "string" ? body.adminNotes.trim() : undefined;
 
+      if (nextStatus === "Postponed" && existing.status !== "Postponed") {
+        const nextDate = addSixMonthsIsoDate(existing.date);
+        const nextEndDate = addSixMonthsIsoDate(existing.endDate || existing.date);
+        await updateBookingDetailsByUser(existing.reference, {
+          bookingDetails: existing.bookingDetails,
+          deliverables: existing.deliverables,
+          date: nextDate,
+          endDate: nextEndDate,
+          timeRange: existing.timeRange,
+          locationMode: existing.locationMode,
+          locationAddress: existing.locationAddress,
+          photographerRequired: existing.photographerRequired,
+          notes: existing.notes,
+        });
+      }
+
       await updateBookingDecision(existing.reference, nextStatus, adminNotes);
 
       if (nextStatus !== existing.status) {
+        const refreshed = await findBookingByRef(existing.reference);
         await notifyBookingStatusChanged({
-          booking: existing,
+          booking: refreshed || existing,
           previousStatus: existing.status,
           newStatus: nextStatus,
           adminNotes,
@@ -103,12 +207,10 @@ export async function PATCH(
       }
     }
 
-    // 2. Assigned crew update (Admin / AV Staff)
     if (Array.isArray(body.assignedStaff) && isStaffOrAdmin) {
       await updateBookingAssignedStaff(existing.reference, body.assignedStaff);
     }
 
-    // 3. Deliverable & production links (Admin / AV Staff)
     if (
       isStaffOrAdmin &&
       (body.staffMasterUrl !== undefined ||
@@ -131,7 +233,6 @@ export async function PATCH(
       });
     }
 
-    // 4. Deliverables & meeting notes update
     if (
       body.deliverables !== undefined ||
       body.meetingTranscriptUrl !== undefined ||
@@ -153,8 +254,7 @@ export async function PATCH(
       });
     }
 
-    // 5. Requester amendment resubmission
-    if (body.resubmitByUser === true) {
+    if (body.resubmitByUser === true && (isOwner || isStaffOrAdmin)) {
       await updateBookingDetailsByUser(existing.reference, {
         bookingDetails:
           typeof body.bookingDetails === "string"
@@ -186,6 +286,10 @@ export async function PATCH(
         notes:
           typeof body.notes === "string" ? body.notes.trim() : existing.notes,
       });
+
+      if (!isStaffOrAdmin) {
+        await updateBookingDecision(existing.reference, "Amended");
+      }
     }
 
     const updated = await findBookingByRef(existing.reference);

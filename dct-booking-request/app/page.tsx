@@ -115,6 +115,7 @@ export default function DashboardPage() {
       pending: scopedBookings.filter((b) => b.status === "Pending").length,
       approved: scopedBookings.filter((b) => b.status === "Approved").length,
       amended: scopedBookings.filter((b) => b.status === "Amended").length,
+      postponed: scopedBookings.filter((b) => b.status === "Postponed").length,
       rejected: scopedBookings.filter((b) => b.status === "Rejected").length,
     };
   }, [scopedBookings]);
@@ -175,6 +176,12 @@ export default function DashboardPage() {
       accentColor: "var(--status-amended-text, #1d4ed8)",
     },
     {
+      key: "Postponed",
+      label: "Postponed",
+      count: counts.postponed,
+      accentColor: "#6b21a8",
+    },
+    {
       key: "ALL",
       label: ownerFilter === "MINE" ? "My Total Bookings" : "All Total Bookings",
       count: counts.total,
@@ -184,7 +191,6 @@ export default function DashboardPage() {
 
   return (
     <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
-      {/* Header Bar */}
       <div
         style={{
           display: "flex",
@@ -303,11 +309,10 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Clickable Summary Filter Cards */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
           gap: "12px",
           marginBottom: "18px",
         }}
@@ -388,7 +393,6 @@ export default function DashboardPage() {
         })}
       </div>
 
-      {/* Filters + My Bookings / All Bookings Toggle */}
       <div
         style={{
           display: "flex",
@@ -468,12 +472,15 @@ export default function DashboardPage() {
             fontSize: "13px",
           }}
         >
-          <option value="ACTIVE">Active (Pending, Amended &amp; Approved)</option>
-          <option value="ALL">All Statuses (Including Rejected)</option>
+          <option value="ACTIVE">
+            Active (Pending, Amended, Postponed &amp; Approved)
+          </option>
+          <option value="ALL">All Statuses (Including Cancelled)</option>
           <option value="Pending">Pending Only</option>
           <option value="Approved">Approved Only</option>
           <option value="Amended">Amended Only</option>
-          <option value="Rejected">Rejected Only</option>
+          <option value="Postponed">Postponed Only</option>
+          <option value="Rejected">Cancelled / Rejected Only</option>
         </select>
 
         <select
@@ -530,7 +537,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Responsive Booking Rows */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -599,7 +605,6 @@ export default function DashboardPage() {
                     gap: "8px",
                   }}
                 >
-                  {/* Top Row */}
                   <div
                     style={{
                       display: "flex",
@@ -711,7 +716,6 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* Middle Row: Booking Type & Brief */}
                   <div style={{ minWidth: 0 }}>
                     <span style={{ fontSize: "13px", fontWeight: 700 }}>
                       {booking.bookingType}:{" "}
@@ -729,7 +733,6 @@ export default function DashboardPage() {
                     </span>
                   </div>
 
-                  {/* Bottom Metadata Row: Location & Requester */}
                   <div
                     style={{
                       display: "flex",

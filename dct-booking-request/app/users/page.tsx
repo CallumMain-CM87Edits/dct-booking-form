@@ -20,7 +20,6 @@ export default function UsersManagementPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
 
-  // Single-user creation state
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"ADMIN" | "AV_STAFF" | "BOOKING">("BOOKING");
@@ -235,7 +234,6 @@ export default function UsersManagementPage() {
 
       {SHOW_BULK_IMPORT && null}
 
-      {/* Add Single User Form */}
       <form
         onSubmit={handleSingleCreate}
         style={{
@@ -340,7 +338,6 @@ export default function UsersManagementPage() {
         </button>
       </form>
 
-      {/* Existing Users List */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
