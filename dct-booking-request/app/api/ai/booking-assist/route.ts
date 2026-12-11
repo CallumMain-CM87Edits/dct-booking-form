@@ -2,11 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestContext } from "@cloudflare/next-on-pages";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import {
-  findBookingByRef,
-  listBookings,
-  updateBookingDeliverablesAndMeeting,
-} from "@/lib/db";
-import {
   BOOKING_TYPES,
   BRANDS,
   CLASSIFICATIONS,
@@ -58,13 +53,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const mode: "draft_booking" | "attach_transcript" =
-      body.mode === "attach_transcript" ? "attach_transcript" : "draft_booking";
     const rawText = typeof body.text === "string" ? body.text.trim() : "";
 
-    if (!rawText || rawText.length < 10) {
+    if (!rawText || rawText.length < 8) {
       return NextResponse.json(
-        { error: "Please paste a transcript or notes first." },
+        { error: "Please describe the booking you want to create." },
         { status: 400 }
       );
     }
@@ -84,53 +77,52 @@ export async function POST(request: NextRequest) {
 
     const model =
       (env as unknown as { WORKERS_AI_MODEL?: string }).WORKERS_AI_MODEL ||
-      "@cf/zai-org/glm-4.7-flash";
+      "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-    const systemPrompt =
-      mode === "draft_booking"
-        ? [
-            "You are a senior video production coordinator for Energy Voice and E-FWD.",
-            "Convert rough booking notes or emails into structured production fields.",
-            "Respond ONLY with a valid JSON object matching this exact schema:",
-            JSON.stringify({
-              classification: "Editorial | Commercial",
-              brand: "Energy Voice | E-FWD",
-              efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if brand is E-FWD, otherwise empty string`,
-              bookingType: `Exact match from: ${BOOKING_TYPES.join(", ")}`,
-              bookingDetails: "Clear 2-4 sentence production brief",
-              deliverables: "Bullet or comma-separated video/social deliverables",
-              date: "YYYY-MM-DD if explicitly stated, otherwise empty string",
-              startTime: "HH:MM (24-hour) if explicitly stated, otherwise empty string",
-              endTime: "HH:MM (24-hour) if explicitly stated, otherwise empty string",
-              locationMode: "Physical Location | Online Only",
-              locationAddress: "Venue or city if explicitly stated, otherwise empty string",
-              photographerRequired: false,
-              warnings: ["Short feasibility or missing-info flags"],
-            }),
-            `Allowed classifications: ${CLASSIFICATIONS.join(", ")}.`,
-            `Allowed brands: ${BRANDS.join(", ")}.`,
-            "Never invent dates, times, or addresses that are not present in the input.",
-          ].join("\n")
-        : [
-            "You are a video production coordinator processing a meeting transcript and user instruction.",
-            "Extract the target booking reference or number mentioned by the user (e.g. '270' or 'EV-20261211-XXXX') and summarize the transcript.",
-            "Respond ONLY with a valid JSON object matching this exact schema:",
-            JSON.stringify({
-              bookingQuery: "The booking number or reference mentioned (e.g. 270)",
-              summary:
-                "Concise structured summary with Key Decisions, Edit/Shoot Notes, and Action Items",
-              extractedDeliverables:
-                "Any new deliverables agreed in the meeting, or empty string",
-            }),
-          ].join("\n");
+    const now = new Date();
+    const todayIso = now.toISOString().split("T")[0];
+    const dayOfWeek = now.toLocaleDateString("en-GB", {
+      weekday: "long",
+      timeZone: "UTC",
+    });
+
+    const systemPrompt = [
+      "You are a video production booking assistant for Energy Voice and E-FWD.",
+      `Today's date is ${dayOfWeek}, ${todayIso}. Use this to resolve relative dates like 'tomorrow', 'next Tuesday', or 'this Friday'.`,
+      "Extract a complete booking request from the user's natural-language description.",
+      "Respond ONLY with a valid JSON object matching this exact schema:",
+      JSON.stringify({
+        classification: "Editorial | Commercial",
+        brand: "Energy Voice | E-FWD",
+        efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if brand is E-FWD, otherwise empty string`,
+        bookingType: `Exact match from: ${BOOKING_TYPES.join(", ")}`,
+        bookingDetails: "Clear, well-written 2-4 sentence production brief based on the prompt",
+        deliverables: "Bullet or comma-separated expected video/social deliverables",
+        date: "YYYY-MM-DD start date if mentioned or implied, otherwise empty string",
+        endDate: "YYYY-MM-DD end date (same as date for single-day shoots), otherwise empty string",
+        startTime: "HH:MM (24-hour, e.g. 09:00) if mentioned, otherwise empty string",
+        endTime: "HH:MM (24-hour, e.g. 17:00) if mentioned, otherwise empty string",
+        locationMode: "Physical Location | Online Only",
+        locationAddress: "Venue, building, or city if physical location, otherwise empty string",
+        photographerRequired: false,
+        notes: "Any extra speaker names, guest links, or logistical constraints",
+        missingInfo: [
+          "Short reminders for any key fields not specified in the prompt (e.g. 'Confirm exact venue address', 'Confirm shoot date')",
+        ],
+      }),
+      `Allowed classifications: ${CLASSIFICATIONS.join(", ")}. Default to Editorial unless sponsored/commercial/client-funded is mentioned.`,
+      `Allowed brands: ${BRANDS.join(", ")}. Default to Energy Voice unless E-FWD or an E-FWD series format is mentioned.`,
+      "If a physical venue or city is mentioned (e.g. Aberdeen, London, P&J Live, studio), set locationMode to 'Physical Location'. If Teams/Zoom/remote/online is mentioned or no location is stated, set locationMode to 'Online Only'.",
+      "Set photographerRequired to true if stills, photos, photography, or Eve Conroy are mentioned.",
+    ].join("\n");
 
     const aiResponse = await ai.run(model, {
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: rawText.slice(0, 14000) },
+        { role: "user", content: rawText.slice(0, 6000) },
       ],
-      temperature: 0.2,
-      max_tokens: 1000,
+      temperature: 0.15,
+      max_tokens: 900,
       response_format: { type: "json_object" },
     });
 
@@ -147,97 +139,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (mode === "attach_transcript") {
-      const bookingQuery = String(parsed.bookingQuery || "").trim();
-      const summary = String(parsed.summary || "").trim();
-      const extractedDeliverables = String(
-        parsed.extractedDeliverables || ""
-      ).trim();
-
-      if (!bookingQuery) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not identify which booking number or reference to attach this transcript to.",
-          },
-          { status: 400 }
-        );
-      }
-
-      let target = await findBookingByRef(bookingQuery);
-      if (!target) {
-        const allBookings = await listBookings();
-        const qLower = bookingQuery.toLowerCase();
-        const matches = allBookings.filter(
-          (b) =>
-            b.reference.toLowerCase().includes(qLower) ||
-            String(b.id).toLowerCase() === qLower
-        );
-
-        if (matches.length === 0) {
-          return NextResponse.json(
-            { error: `No booking found matching "${bookingQuery}".` },
-            { status: 404 }
-          );
-        }
-        if (matches.length > 1) {
-          return NextResponse.json(
-            {
-              error: `Multiple bookings match "${bookingQuery}" (${matches
-                .map((m) => m.reference)
-                .join(", ")}). Please specify the full reference.`,
-            },
-            { status: 409 }
-          );
-        }
-        target = matches[0];
-      }
-
-      const isStaffOrAdmin = user.role === "ADMIN" || user.role === "AV_STAFF";
-      const userEmail = user.email.trim().toLowerCase();
-      const isOwner =
-        target.requesterEmail?.trim().toLowerCase() === userEmail ||
-        target.createdByEmail?.trim().toLowerCase() === userEmail;
-
-      if (!isStaffOrAdmin && !isOwner) {
-        return NextResponse.json(
-          { error: `You do not have permission to update ${target.reference}.` },
-          { status: 403 }
-        );
-      }
-
-      const stamp = new Date().toISOString().split("T")[0];
-      const appendedNotes = [
-        target.meetingNotes?.trim(),
-        `[AI Transcript Summary — ${stamp} by ${user.name}]\n${summary}`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-
-      const mergedDeliverables = extractedDeliverables
-        ? [target.deliverables?.trim(), extractedDeliverables]
-            .filter(Boolean)
-            .join("\n")
-        : target.deliverables || null;
-
-      await updateBookingDeliverablesAndMeeting(target.reference, {
-        deliverables: mergedDeliverables,
-        meetingTranscriptUrl: target.meetingTranscriptUrl || null,
-        meetingNotes: appendedNotes,
-      });
-
-      return NextResponse.json(
-        {
-          mode,
-          reference: target.reference,
-          summary,
-          extractedDeliverables,
-        },
-        { status: 200 }
-      );
-    }
-
-    return NextResponse.json({ mode, result: parsed }, { status: 200 });
+    return NextResponse.json({ result: parsed }, { status: 200 });
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Workers AI request failed.";
