@@ -37,7 +37,6 @@ export default function BookingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Staff / Production workflow state
   const [statusInput, setStatusInput] = useState<BookingStatus>("Pending");
   const [adminNotesInput, setAdminNotesInput] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
@@ -48,7 +47,6 @@ export default function BookingDetailPage() {
   const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
 
-  // Requester amend / postpone / cancel state
   const [showAmendForm, setShowAmendForm] = useState(false);
   const [amendDate, setAmendDate] = useState("");
   const [amendEndDate, setAmendEndDate] = useState("");
@@ -406,7 +404,6 @@ export default function BookingDetailPage() {
 
   return (
     <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px" }}>
-      {/* Top Navigation & Tier 1 / Tier 2 Quick Approve / Reject Bar */}
       <div
         style={{
           display: "flex",
@@ -595,7 +592,6 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-      {/* Booking Overview Card */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -621,6 +617,7 @@ export default function BookingDetailPage() {
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
               {booking.brand} ({booking.classification})
+              {booking.efwdFormat ? ` — ${booking.efwdFormat}` : ""}
             </div>
           </div>
 
@@ -716,7 +713,6 @@ export default function BookingDetailPage() {
         )}
       </div>
 
-      {/* Requester / Owner Self-Service Controls: Amend, Postpone (+6m), or Cancel */}
       {canManageBooking && (
         <div
           style={{
@@ -1085,7 +1081,6 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-      {/* Review, Approval & Post-Production Workflow Form */}
       <form
         onSubmit={handleSaveChanges}
         style={{
@@ -1397,10 +1392,10 @@ export default function BookingDetailPage() {
             >
               Post-Production / Review Notes
             </label>
-            <input
+            <textarea
               id="meeting-notes"
-              type="text"
-              placeholder="Review feedback, cut timestamps, sign-off notes..."
+              rows={3}
+              placeholder="Review feedback, cut timestamps, sign-off notes, or attached AI transcript summaries..."
               value={meetingNotes}
               onChange={(e) => setMeetingNotes(e.target.value)}
               style={{

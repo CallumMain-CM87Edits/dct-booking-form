@@ -1,22 +1,20 @@
-# Major Update Bundle — EV Booking System
+# Complete Update Bundle — EV Booking System
 
-## Included Files & Changes
-1. **`app/forgot-password/page.tsx`** (NEW — fixes the `/forgot-password` 404 error):
-   - Provides the public password reset request form calling `POST /api/auth/forgot-password`.
-2. **`app/reset-password/page.tsx`**:
-   - Wraps `useSearchParams()` in `<Suspense>` so `?token=...` links from reset emails open reliably on Cloudflare Pages.
-3. **`app/login/page.tsx`**:
-   - Removes the DC Thomson reference from the sign-in prompt.
-   - Adds a 15-second request timeout and hard navigation redirect so the Sign In button never hangs.
-4. **`middleware.ts`**:
-   - Uses `dct_session` directly without Edge-incompatible imports and permits `/login`, `/forgot-password`, and `/reset-password` publicly.
-5. **`types/booking.ts` & `lib/utils.ts`**:
-   - Adds the `"Postponed"` status category and `addSixMonthsIsoDate()` helper.
-6. **`app/api/bookings/[id]/route.ts` & `app/bookings/[reference]/page.tsx`**:
-   - Allows `BOOKING`-role users to **Amend**, **Postpone (+6 Months)** (automatically advancing `date` and `endDate` by 6 months), or **Cancel** their own bookings.
-7. **`app/page.tsx`**:
-   - Defaults dashboard view to **My Bookings** with a one-click toggle to **All Bookings**.
-   - Adds a clickable **Postponed** summary filter card and dropdown option.
-8. **`app/users/page.tsx` & `app/api/users/force-reset/route.ts`**:
-   - Hides the bulk upload card (`SHOW_BULK_IMPORT = false`).
-   - Adds a **Force Password Reset** action button per user that resets their password in D1 (`must_change_password = 1`) and emails them.
+## Included Files (15 Files)
+1. **`types/booking.ts` & `lib/utils.ts`**:
+   - Full schema matching `components/booking-form.tsx` and `lib/db.ts` (`startTime`, `endTime`, `locationLatitude`, `locationLongitude`, `staffMasterUrl`, `meetingTranscriptUrl`, `meetingNotes`, `additionalStaff`).
+   - Adds `"Postponed"` status + `addSixMonthsIsoDate()` helper.
+   - Updates `EFWD_FORMATS` to: `BIG STEP FWD`, `FWD THINKING`, `LINKEDIN CINEMATIC SHOWCASE`, `FWD BUSINESS FILM`, `ENERGY VOICE EVENT & TRADE SHOW VIDEO`.
+2. **`middleware.ts`, `app/login/page.tsx`, `app/forgot-password/page.tsx`, `app/reset-password/page.tsx`, `app/api/auth/forgot-password/route.ts`, `app/api/auth/reset-password/route.ts`**:
+   - Fixes `/forgot-password` 404 and reset token links (`<Suspense>` + Web Crypto HMAC-SHA256).
+   - Removes DC Thomson reference from login page and fixes sign-in button hangs.
+3. **`app/api/ai/booking-assist/route.ts`, `components/booking-form.tsx`, `app/page.tsx`**:
+   - Uses native Cloudflare Workers AI (`env.AI` binding) for:
+     - **✨ AI Brief & Deliverables Assistant** on `/new`.
+     - **✨ AI Transcript Drop** on the Dashboard (`/`), allowing commands like *"Here's a meeting transcript, add it to booking 270"*.
+4. **`app/page.tsx`, `app/admin/page.tsx`, `app/bookings/[reference]/page.tsx`, `app/api/bookings/[id]/route.ts`**:
+   - Adds `Postponed` category (+6-month automatic date shift) and requester self-service **Amend / Postpone / Cancel** controls.
+   - Sorts `/admin` queue by submission date (most recently submitted at the top).
+   - Adds Tier 1 / Tier 2 quick **✓ Approve** and **✕ Reject** buttons at the top of individual booking pages.
+5. **`app/users/page.tsx` & `app/api/users/force-reset/route.ts`**:
+   - Hides bulk CSV user import and adds per-user **Force Password Reset** with email notification.

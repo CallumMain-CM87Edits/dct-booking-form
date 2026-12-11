@@ -22,6 +22,31 @@ export default function DashboardPage() {
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
+  // Workers AI Transcript Command Box state
+  const [aiTranscriptOpen, setAiTranscriptOpen] = useState(false);
+  const [aiTranscriptInput, setAiTranscriptInput] = useState("");
+  const [aiTranscriptBusy, setAiTranscriptBusy] = useState(false);
+  const [aiTranscriptError, setAiTranscriptError] = useState<string | null>(null);
+  const [aiTranscriptSuccess, setAiTranscriptSuccess] = useState<{
+    reference: string;
+    summary: string;
+  } | null>(null);
+
+  async function fetchBookingsList() {
+    const bookingsRes = await fetch("/api/bookings");
+    if (!bookingsRes.ok) {
+      const errData = await bookingsRes.json().catch(() => ({}));
+      throw new Error(errData.error || "Unable to load bookings.");
+    }
+    const bookingsData = await bookingsRes.json();
+    const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
+      ? bookingsData
+      : Array.isArray(bookingsData.bookings)
+      ? bookingsData.bookings
+      : [];
+    setBookings(items);
+  }
+
   useEffect(() => {
     let active = true;
     async function loadDashboard() {
@@ -66,6 +91,45 @@ export default function DashboardPage() {
       active = false;
     };
   }, []);
+
+  const handleAttachTranscript = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiTranscriptInput.trim() || aiTranscriptBusy) return;
+
+    setAiTranscriptBusy(true);
+    setAiTranscriptError(null);
+    setAiTranscriptSuccess(null);
+
+    try {
+      const res = await fetch("/api/ai/booking-assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "attach_transcript",
+          text: aiTranscriptInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      setAiTranscriptBusy(false);
+
+      if (!res.ok) {
+        setAiTranscriptError(
+          data.error || "Unable to attach transcript to booking."
+        );
+        return;
+      }
+
+      setAiTranscriptSuccess({
+        reference: data.reference,
+        summary: data.summary,
+      });
+      setAiTranscriptInput("");
+      await fetchBookingsList().catch(() => {});
+    } catch {
+      setAiTranscriptBusy(false);
+      setAiTranscriptError("Network error while contacting Workers AI.");
+    }
+  };
 
   const isUsersBooking = (
     b: BookingSubmissionResult,
@@ -221,6 +285,23 @@ export default function DashboardPage() {
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          <button
+            type="button"
+            onClick={() => setAiTranscriptOpen((prev) => !prev)}
+            style={{
+              padding: "8px 12px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-primary)",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {aiTranscriptOpen ? "Hide AI Transcript Drop" : "✨ AI Transcript Drop"}
+          </button>
           <a
             href="/new"
             style={{
@@ -308,6 +389,119 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Collapsible Workers AI Transcript Attachment Bar */}
+      {aiTranscriptOpen && (
+        <form
+          onSubmit={handleAttachTranscript}
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "16px",
+            marginBottom: "18px",
+            boxShadow: "var(--shadow-card)",
+          }}
+        >
+          <div style={{ fontSize: "15px", fontWeight: 700, marginBottom: "4px" }}>
+            ✨ Attach Meeting Transcript to a Booking
+          </div>
+          <p
+            style={{
+              fontSize: "12px",
+              color: "var(--color-text-subtle)",
+              margin: "0 0 10px",
+            }}
+          >
+            Include the booking number or reference (e.g.,{" "}
+            <em>&ldquo;Here&rsquo;s a meeting transcript, add it to booking 270&rdquo;</em>)
+            and paste the transcript below.
+          </p>
+
+          <textarea
+            rows={4}
+            required
+            value={aiTranscriptInput}
+            onChange={(e) => setAiTranscriptInput(e.target.value)}
+            placeholder="Here's a meeting transcript, add it to booking 270: [paste transcript text]..."
+            style={{
+              width: "100%",
+              padding: "8px 10px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-canvas)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              marginBottom: "10px",
+            }}
+          />
+
+          {aiTranscriptError && (
+            <div
+              role="alert"
+              style={{
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "var(--status-rejected-bg)",
+                border: "1px solid var(--status-rejected-border)",
+                color: "var(--status-rejected-text)",
+                fontSize: "13px",
+                fontWeight: 600,
+                marginBottom: "10px",
+              }}
+            >
+              {aiTranscriptError}
+            </div>
+          )}
+
+          {aiTranscriptSuccess && (
+            <div
+              role="status"
+              style={{
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "var(--status-approved-bg)",
+                border: "1px solid var(--status-approved-border)",
+                color: "var(--status-approved-text)",
+                fontSize: "13px",
+                marginBottom: "10px",
+              }}
+            >
+              <strong>
+                Attached summary to{" "}
+                <a
+                  href={`/bookings/${encodeURIComponent(
+                    aiTranscriptSuccess.reference
+                  )}`}
+                  style={{ textDecoration: "underline", color: "inherit" }}
+                >
+                  {aiTranscriptSuccess.reference}
+                </a>
+              </strong>
+              <div style={{ marginTop: "4px", whiteSpace: "pre-wrap", fontSize: "12px" }}>
+                {aiTranscriptSuccess.summary}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={aiTranscriptBusy || aiTranscriptInput.trim().length < 10}
+            style={{
+              padding: "8px 16px",
+              borderRadius: "4px",
+              border: "none",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: aiTranscriptBusy ? "not-allowed" : "pointer",
+            }}
+          >
+            {aiTranscriptBusy ? "Processing & Attaching..." : "Attach to Booking"}
+          </button>
+        </form>
+      )}
 
       <div
         style={{

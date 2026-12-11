@@ -34,9 +34,9 @@ export default function AdminQueuePage() {
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [sortOrder, setSortOrder] = useState<"SUBMITTED_DESC" | "SUBMITTED_ASC" | "SHOOT_DESC">(
-    "SUBMITTED_DESC"
-  );
+  const [sortOrder, setSortOrder] = useState<
+    "SUBMITTED_DESC" | "SUBMITTED_ASC" | "SHOOT_DESC"
+  >("SUBMITTED_DESC");
 
   useEffect(() => {
     let active = true;
@@ -219,7 +219,6 @@ export default function AdminQueuePage() {
 
   return (
     <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
-      {/* Top Bar */}
       <div
         style={{
           display: "flex",
@@ -301,7 +300,6 @@ export default function AdminQueuePage() {
         </div>
       </div>
 
-      {/* Clickable Summary Filter Cards */}
       <div
         style={{
           display: "grid",
@@ -382,7 +380,6 @@ export default function AdminQueuePage() {
         })}
       </div>
 
-      {/* Filters & Sort Control */}
       <div
         style={{
           display: "flex",
@@ -499,7 +496,6 @@ export default function AdminQueuePage() {
         </div>
       )}
 
-      {/* Queue List */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -557,7 +553,6 @@ export default function AdminQueuePage() {
                     gap: "8px",
                   }}
                 >
-                  {/* Top Row */}
                   <div
                     style={{
                       display: "flex",
@@ -691,7 +686,6 @@ export default function AdminQueuePage() {
                     </div>
                   </div>
 
-                  {/* Brief Row */}
                   <div style={{ minWidth: 0 }}>
                     <span style={{ fontSize: "13px", fontWeight: 700 }}>
                       {booking.bookingType}:{" "}
@@ -709,7 +703,6 @@ export default function AdminQueuePage() {
                     </span>
                   </div>
 
-                  {/* Metadata Row */}
                   <div
                     style={{
                       display: "flex",

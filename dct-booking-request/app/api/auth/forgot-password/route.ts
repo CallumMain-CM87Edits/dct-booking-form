@@ -135,9 +135,8 @@ export async function POST(request: NextRequest) {
 
     const user = await findUserByEmail(email);
 
-    // Always return 200 even if user is not found to prevent account enumeration
     if (user) {
-      const exp = Math.floor(Date.now() / 1000) + 30 * 60; // 30 minutes
+      const exp = Math.floor(Date.now() / 1000) + 30 * 60;
       const token = await signResetToken({
         purpose: "password_reset",
         userId: user.id,
