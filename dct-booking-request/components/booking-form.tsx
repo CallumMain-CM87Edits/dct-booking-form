@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import styles from "./booking-form.module.css";
@@ -24,16 +24,15 @@ const TIME_SLOTS = [
 ];
 
 export function BookingForm() {
-  const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
+  const [submission, setSubmission] = useState<BookingSubmissionResult null |>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Workers AI Brief Drafting state
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiRawNotes, setAiRawNotes] = useState("");
+  // Workers AI Natural-Language Booking Creator state
+  const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiWarnings, setAiWarnings] = useState<string[]>([]);
+  const [aiMissingInfo, setAiMissingInfo] = useState<string[]>([]);
   const [aiAppliedMsg, setAiAppliedMsg] = useState<string | null>(null);
 
   const getTodayISO = () => new Date().toISOString().split("T")[0];
@@ -68,6 +67,132 @@ export function BookingForm() {
     },
   });
 
+  const runAiBookingParser = useCallback(
+    async (promptText: string) => {
+      const cleaned = promptText.trim();
+      if (cleaned.length < 8) return;
+
+      setAiBusy(true);
+      setAiError(null);
+      setAiMissingInfo([]);
+      setAiAppliedMsg(null);
+
+      try {
+        const res = await fetch("/api/ai/booking-assist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: cleaned }),
+        });
+        const data = await res.json();
+        setAiBusy(false);
+
+        if (!res.ok) {
+          setAiError(data.error || "Unable to generate booking from prompt.");
+          return;
+        }
+
+        const r = data.result || {};
+
+        if (r.classification === "Editorial" || r.classification === "Commercial") {
+          setValue("classification", r.classification, { shouldValidate: true });
+        }
+        if (r.brand === "Energy Voice" || r.brand === "E-FWD") {
+          setValue("brand", r.brand, { shouldValidate: true });
+          if (r.brand === "E-FWD" && typeof r.efwdFormat === "string") {
+            const matchedFmt = EFWD_FORMATS.find(
+              (f) => f.toLowerCase() === r.efwdFormat.trim().toLowerCase()
+            );
+            if (matchedFmt) {
+              setValue("efwdFormat", matchedFmt, { shouldValidate: true });
+            }
+          } else {
+            setValue("efwdFormat", "", { shouldValidate: true });
+          }
+        }
+        if (typeof r.bookingType === "string" && r.bookingType.trim()) {
+          const matchedType = BOOKING_TYPES.find(
+            (t) => t.toLowerCase() === r.bookingType.trim().toLowerCase()
+          );
+          if (matchedType) {
+            setValue("bookingType", matchedType, { shouldValidate: true });
+          }
+        }
+        if (typeof r.bookingDetails === "string" && r.bookingDetails.trim()) {
+          setValue("bookingDetails", r.bookingDetails.trim(), {
+            shouldValidate: true,
+          });
+        }
+        if (typeof r.deliverables === "string" && r.deliverables.trim()) {
+          setValue("deliverables", r.deliverables.trim(), {
+            shouldValidate: true,
+          });
+        }
+        if (
+          typeof r.date === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(r.date.trim())
+        ) {
+          const startIso = r.date.trim();
+          setValue("date", startIso, { shouldValidate: true });
+          const endIso =
+            typeof r.endDate === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(r.endDate.trim()) &&
+            r.endDate.trim() >= startIso
+              ? r.endDate.trim()
+              : startIso;
+          setValue("endDate", endIso, { shouldValidate: true });
+        }
+        if (
+          typeof r.startTime === "string" &&
+          /^\d{2}:\d{2}$/.test(r.startTime.trim())
+        ) {
+          setValue("startTime", r.startTime.trim(), { shouldValidate: true });
+        }
+        if (
+          typeof r.endTime === "string" &&
+          /^\d{2}:\d{2}$/.test(r.endTime.trim())
+        ) {
+          setValue("endTime", r.endTime.trim(), { shouldValidate: true });
+        }
+        if (
+          r.locationMode === "Physical Location" ||
+          r.locationMode === "Online Only"
+        ) {
+          setValue("locationMode", r.locationMode, { shouldValidate: true });
+          if (
+            r.locationMode === "Physical Location" &&
+            typeof r.locationAddress === "string" &&
+            r.locationAddress.trim()
+          ) {
+            setValue("locationAddress", r.locationAddress.trim(), {
+              shouldValidate: true,
+            });
+          }
+        }
+        if (typeof r.photographerRequired === "boolean") {
+          setValue("photographerRequired", r.photographerRequired, {
+            shouldValidate: true,
+          });
+        }
+        if (typeof r.notes === "string" && r.notes.trim()) {
+          setValue("notes", r.notes.trim(), { shouldValidate: true });
+        }
+        if (Array.isArray(r.missingInfo)) {
+          setAiMissingInfo(
+            r.missingInfo.map((w: unknown) => String(w).trim()).filter(Boolean)
+          );
+        }
+
+        setAiAppliedMsg(
+          "Booking fields populated from your prompt — review details below and click Submit Booking Request."
+        );
+      } catch {
+        setAiBusy(false);
+        setAiError("Network error while contacting Workers AI.");
+      }
+    },
+    [setValue]
+  );
+
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
@@ -78,7 +203,17 @@ export function BookingForm() {
         }
       })
       .catch(() => {});
-  }, [setValue]);
+
+    // Auto-run if user launched /new?aiPrompt=... from the main dashboard
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const initialPrompt = params.get("aiPrompt");
+      if (initialPrompt && initialPrompt.trim().length >= 8) {
+        setAiPrompt(initialPrompt);
+        runAiBookingParser(initialPrompt);
+      }
+    }
+  }, [setValue, runAiBookingParser]);
 
   const selectedBrand = watch("brand");
   const selectedLocationMode = watch("locationMode");
@@ -100,103 +235,6 @@ export function BookingForm() {
     setValue("date", newStart, { shouldValidate: true });
     if (!endDateValue || endDateValue < newStart) {
       setValue("endDate", newStart, { shouldValidate: true });
-    }
-  };
-
-  const handleAiDraft = async () => {
-    if (!aiRawNotes.trim() || aiBusy) return;
-    setAiBusy(true);
-    setAiError(null);
-    setAiWarnings([]);
-    setAiAppliedMsg(null);
-
-    try {
-      const res = await fetch("/api/ai/booking-assist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "draft_booking",
-          text: aiRawNotes.trim(),
-        }),
-      });
-      const data = await res.json();
-      setAiBusy(false);
-
-      if (!res.ok) {
-        setAiError(data.error || "Unable to draft booking fields with AI.");
-        return;
-      }
-
-      const r = data.result || {};
-
-      if (r.classification === "Editorial" || r.classification === "Commercial") {
-        setValue("classification", r.classification, { shouldValidate: true });
-      }
-      if (r.brand === "Energy Voice" || r.brand === "E-FWD") {
-        setValue("brand", r.brand, { shouldValidate: true });
-        if (r.brand === "E-FWD" && typeof r.efwdFormat === "string") {
-          const matchedFmt = EFWD_FORMATS.find(
-            (f) => f.toLowerCase() === r.efwdFormat.trim().toLowerCase()
-          );
-          if (matchedFmt) {
-            setValue("efwdFormat", matchedFmt, { shouldValidate: true });
-          }
-        } else {
-          setValue("efwdFormat", "", { shouldValidate: true });
-        }
-      }
-      if (typeof r.bookingType === "string" && r.bookingType.trim()) {
-        const matchedType = BOOKING_TYPES.find(
-          (t) => t.toLowerCase() === r.bookingType.trim().toLowerCase()
-        );
-        if (matchedType) {
-          setValue("bookingType", matchedType, { shouldValidate: true });
-        }
-      }
-      if (typeof r.bookingDetails === "string" && r.bookingDetails.trim()) {
-        setValue("bookingDetails", r.bookingDetails.trim(), { shouldValidate: true });
-      }
-      if (typeof r.deliverables === "string" && r.deliverables.trim()) {
-        setValue("deliverables", r.deliverables.trim(), { shouldValidate: true });
-      }
-      if (typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date.trim())) {
-        const cleanDate = r.date.trim();
-        setValue("date", cleanDate, { shouldValidate: true });
-        setValue("endDate", cleanDate, { shouldValidate: true });
-      }
-      if (typeof r.startTime === "string" && /^\d{2}:\d{2}$/.test(r.startTime.trim())) {
-        setValue("startTime", r.startTime.trim(), { shouldValidate: true });
-      }
-      if (typeof r.endTime === "string" && /^\d{2}:\d{2}$/.test(r.endTime.trim())) {
-        setValue("endTime", r.endTime.trim(), { shouldValidate: true });
-      }
-      if (r.locationMode === "Physical Location" || r.locationMode === "Online Only") {
-        setValue("locationMode", r.locationMode, { shouldValidate: true });
-        if (
-          r.locationMode === "Physical Location" &&
-          typeof r.locationAddress === "string" &&
-          r.locationAddress.trim()
-        ) {
-          setValue("locationAddress", r.locationAddress.trim(), {
-            shouldValidate: true,
-          });
-        }
-      }
-      if (typeof r.photographerRequired === "boolean") {
-        setValue("photographerRequired", r.photographerRequired, {
-          shouldValidate: true,
-        });
-      }
-      if (Array.isArray(r.warnings)) {
-        setAiWarnings(
-          r.warnings.map((w: unknown) => String(w).trim()).filter(Boolean)
-        );
-      }
-
-      setAiAppliedMsg("Draft fields populated below — review and adjust before submitting.");
-    } catch {
-      setAiBusy(false);
-      setAiError("Network error while contacting Workers AI.");
     }
   };
 
@@ -240,10 +278,11 @@ export function BookingForm() {
 
   if (submission) {
     return (
-      <BookingSuccess
-        data={submission}
-        onReset={() => {
+      <BookingSuccess data="{submission}" onReset="{()"> {
           reset();
+          setAiPrompt("");
+          setAiAppliedMsg(null);
+          setAiMissingInfo([]);
           setSubmission(null);
         }}
       />
@@ -255,110 +294,88 @@ export function BookingForm() {
       <div className={styles.header}>
         <h1 className={styles.title}>Energy Video Booking Form</h1>
         <p className={styles.subtitle}>
-          Schedule single-day or multi-day filming, podcast recording, and studio sessions for Energy Voice and E-FWD.
+          Describe your shoot in plain English below to auto-fill the form, or complete the sections manually.
         </p>
       </div>
 
-      {/* Cloudflare Workers AI Brief Assistant */}
+      {/* Natural Language Booking Creator */}
       <section className={styles.card}>
-        <div
-          className={styles.cardHeader}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "12px",
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <h2 className={styles.cardTitle}>✨ AI Brief &amp; Deliverables Assistant</h2>
-            <div className={styles.cardDescription}>
-              Paste a client email, Slack thread, or rough notes to auto-fill the form
-            </div>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>✨ Create Booking with AI</h2>
+          <div className={styles.cardDescription}>
+            Describe what you need in plain English (brand, series, date, times, venue, deliverables, or photographer)
           </div>
+        </div>
+        <div className={styles.cardContent}>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="ai-booking-prompt" className={styles.label}>
+              Describe Your Booking Request
+            </label>
+            <textarea
+              id="ai-booking-prompt"
+              rows={3}
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder='e.g. "Book a commercial E-FWD Big Step FWD shoot in Aberdeen next Thursday 10am-3pm, filming two CEO interviews plus three vertical LinkedIn clips, and we will need a photographer."'
+              className={styles.textarea}
+            />
+          </div>
+
+          {aiError && (
+            <div role="alert" className={styles.errorBanner} style={{ marginBottom: "10px" }}>
+              {aiError}
+            </div>
+          )}
+
+          {aiAppliedMsg && (
+            <div
+              role="status"
+              style={{
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "var(--status-approved-bg)",
+                border: "1px solid var(--status-approved-border)",
+                color: "var(--status-approved-text)",
+                fontSize: "13px",
+                fontWeight: 600,
+                marginBottom: "10px",
+              }}
+            >
+              {aiAppliedMsg}
+            </div>
+          )}
+
+          {aiMissingInfo.length > 0 && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "6px",
+                backgroundColor: "#fef3c7",
+                border: "1px solid #f59e0b",
+                color: "#92400e",
+                fontSize: "12px",
+                marginBottom: "10px",
+              }}
+            >
+              <strong>Quick Checks Before Submitting:</strong>
+              <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                {aiMissingInfo.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={() => setAiOpen((prev) => !prev)}
-            className={styles.buttonSecondary}
-            style={{ padding: "6px 12px", fontSize: "12px" }}
+            disabled={aiBusy || aiPrompt.trim().length < 8}
+            onClick={() => runAiBookingParser(aiPrompt)}
+            className={styles.buttonPrimary}
+            style={{ fontSize: "13px", padding: "8px 16px" }}
           >
-            {aiOpen ? "Hide AI Helper" : "Paste Notes to Auto-Fill"}
+            {aiBusy ? "Generating Booking..." : "✨ Fill Form from Prompt"}
           </button>
         </div>
-
-        {aiOpen && (
-          <div className={styles.cardContent}>
-            <div className={styles.fieldGroup}>
-              <label htmlFor="ai-rough-notes" className={styles.label}>
-                Rough Booking Notes or Email Text
-              </label>
-              <textarea
-                id="ai-rough-notes"
-                rows={4}
-                value={aiRawNotes}
-                onChange={(e) => setAiRawNotes(e.target.value)}
-                placeholder="e.g. Commercial E-FWD LinkedIn Cinematic Showcase filming in Aberdeen next Tuesday 10am-3pm, 2 executive interviews + 3 vertical social clips..."
-                className={styles.textarea}
-              />
-            </div>
-
-            {aiError && (
-              <div role="alert" className={styles.errorBanner} style={{ marginBottom: "10px" }}>
-                {aiError}
-              </div>
-            )}
-
-            {aiAppliedMsg && (
-              <div
-                role="status"
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "6px",
-                  backgroundColor: "var(--status-approved-bg)",
-                  border: "1px solid var(--status-approved-border)",
-                  color: "var(--status-approved-text)",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  marginBottom: "10px",
-                }}
-              >
-                {aiAppliedMsg}
-              </div>
-            )}
-
-            {aiWarnings.length > 0 && (
-              <div
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "6px",
-                  backgroundColor: "#fef3c7",
-                  border: "1px solid #f59e0b",
-                  color: "#92400e",
-                  fontSize: "12px",
-                  marginBottom: "10px",
-                }}
-              >
-                <strong>Production Notes / Checks:</strong>
-                <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
-                  {aiWarnings.map((w, idx) => (
-                    <li key={idx}>{w}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={aiBusy || aiRawNotes.trim().length < 10}
-              onClick={handleAiDraft}
-              className={styles.buttonPrimary}
-              style={{ fontSize: "13px", padding: "8px 14px" }}
-            >
-              {aiBusy ? "Structuring Brief..." : "✨ Draft Brief & Deliverables"}
-            </button>
-          </div>
-        )}
       </section>
 
       {apiError && (
@@ -714,13 +731,8 @@ export function BookingForm() {
               <label htmlFor="field-locationAddress" className={styles.label}>
                 Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <Controller
-                name="locationAddress"
-                control={control}
-                render={({ field }) => (
-                  <LocationSearch
-                    initialAddress={field.value}
-                    onSelectLocation={({ address, lat, lon }) => {
+              <Controller control="{control}" field name="locationAddress" render="{({"> (
+                  <LocationSearch address, initialAddress="{field.value}" lat, lon onSelectLocation="{({"> {
                       setValue("locationAddress", address, { shouldValidate: true });
                       if (lat !== undefined) setValue("locationLatitude", lat);
                       if (lon !== undefined) setValue("locationLongitude", lon);
@@ -775,7 +787,7 @@ export function BookingForm() {
             <input
               id="field-staffMasterUrl"
               type="url"
-              placeholder="https://dcthomson.sharepoint.com/..."
+              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
               aria-invalid={!!errors.staffMasterUrl}
               {...register("staffMasterUrl")}
               className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
@@ -803,7 +815,7 @@ export function BookingForm() {
             <input
               id="field-meetingTranscriptUrl"
               type="url"
-              placeholder="https://dcthomson.sharepoint.com/... or Teams recap URL"
+              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)... or Teams recap URL"
               aria-invalid={!!errors.meetingTranscriptUrl}
               {...register("meetingTranscriptUrl")}
               className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
