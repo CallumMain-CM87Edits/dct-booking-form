@@ -17,14 +17,15 @@ import {
 import { LocationSearch } from "./location-search";
 import { BookingSuccess } from "./booking-success";
 
-const TIME_SLOTS = [
-  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
-  "16:00", "16:30", "17:00", "17:30", "18:00"
-];
+// Complete 24-hour clock in 15-minute increments (00:00 to 23:45)
+const TIME_SLOTS: string[] = Array.from({ length: 24 * 4 }, (_, idx) => {
+  const hours = String(Math.floor(idx / 4)).padStart(2, "0");
+  const minutes = String((idx % 4) * 15).padStart(2, "0");
+  return `${hours}:${minutes}`;
+});
 
 export function BookingForm() {
-  const [submission, setSubmission] = useState<BookingSubmissionResult null |>(null);
+  const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -353,7 +354,9 @@ export function BookingForm() {
 
   if (submission) {
     return (
-      <BookingSuccess data="{submission}" onReset="{()"> {
+      <BookingSuccess
+        data={submission}
+        onReset={() => {
           reset();
           setAiPrompt("");
           setAiAppliedSummary(null);
@@ -662,12 +665,12 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* Schedule (Multi-Day Support) */}
+      {/* Schedule (Multi-Day Support & Full 24-Hour Clock) */}
       <section className={styles.card}>
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>Schedule</h2>
           <div className={styles.cardDescription}>
-            Select start and end dates (set identical dates for single-day shoots) and daily call times
+            Select start and end dates (set identical dates for single-day shoots) and daily call times (24-hour clock)
           </div>
         </div>
         <div className={styles.cardContent}>
@@ -733,13 +736,15 @@ export function BookingForm() {
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
               <label htmlFor="field-startTime" className={styles.label}>
-                Start Time <span className={styles.required} aria-hidden="true">*</span>
+                Start Time (24h) <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
                 id="field-startTime"
                 type="time"
-                list="time-options"
+                list="time-options-24h"
                 step="900"
+                min="00:00"
+                max="23:59"
                 aria-required="true"
                 aria-invalid={!!errors.startTime}
                 {...register("startTime")}
@@ -752,13 +757,15 @@ export function BookingForm() {
 
             <div className={styles.fieldGroup}>
               <label htmlFor="field-endTime" className={styles.label}>
-                End Time <span className={styles.required} aria-hidden="true">*</span>
+                End Time (24h) <span className={styles.required} aria-hidden="true">*</span>
               </label>
               <input
                 id="field-endTime"
                 type="time"
-                list="time-options"
+                list="time-options-24h"
                 step="900"
+                min="00:00"
+                max="23:59"
                 aria-required="true"
                 aria-invalid={!!errors.endTime}
                 {...register("endTime")}
@@ -770,7 +777,7 @@ export function BookingForm() {
             </div>
           </div>
 
-          <datalist id="time-options">
+          <datalist id="time-options-24h">
             {TIME_SLOTS.map((slot) => (
               <option key={slot} value={slot} />
             ))}
@@ -806,8 +813,14 @@ export function BookingForm() {
               <label htmlFor="field-locationAddress" className={styles.label}>
                 Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <Controller control="{control}" field name="locationAddress" render="{({"> (
-                  <LocationSearch "empty-location"} address, initialAddress="{field.value}" key="{field.value" lat, lon onSelectLocation="{({" ||> {
+              <Controller
+                name="locationAddress"
+                control={control}
+                render={({ field }) => (
+                  <LocationSearch
+                    key={field.value || "empty-location"}
+                    initialAddress={field.value}
+                    onSelectLocation={({ address, lat, lon }) => {
                       setValue("locationAddress", address, { shouldValidate: true });
                       if (lat !== undefined) setValue("locationLatitude", lat);
                       if (lon !== undefined) setValue("locationLongitude", lon);
@@ -862,7 +875,7 @@ export function BookingForm() {
             <input
               id="field-staffMasterUrl"
               type="url"
-              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
+              placeholder="https://dcthomson.sharepoint.com/..."
               aria-invalid={!!errors.staffMasterUrl}
               {...register("staffMasterUrl")}
               className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
@@ -890,7 +903,7 @@ export function BookingForm() {
             <input
               id="field-meetingTranscriptUrl"
               type="url"
-              placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)... or Teams recap URL"
+              placeholder="https://dcthomson.sharepoint.com/... or Teams recap URL"
               aria-invalid={!!errors.meetingTranscriptUrl}
               {...register("meetingTranscriptUrl")}
               className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
