@@ -19,30 +19,138 @@ interface WorkersAiBinding {
       max_tokens?: number;
       response_format?: { type: "json_object" };
     }
-  ) => Promise<{ response?: string } | Record<string, unknown>>;
+  ) => Promise<unknown>;
 }
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
-  const cleaned = raw
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```\s*$/i, "")
-    .trim();
+function unwrapAiPayload(aiResponse: unknown): Record<string, unknown> | null {
+  if (!aiResponse || typeof aiResponse !== "object") return null;
 
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
-        return null;
+  const obj = aiResponse as Record<string, unknown>;
+
+  // Workers AI often returns { response: { ... } } or { response: "{...}" }
+  const candidate =
+    obj.response !== undefined
+      ? obj.response
+      : obj.result !== undefined
+      ? obj.result
+      : obj;
+
+  if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+    return candidate as Record<string, unknown>;
+  }
+
+  if (typeof candidate === "string") {
+    const cleaned = candidate
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
+
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+      if (start !== -1 && end > start) {
+        try {
+          const sliced = JSON.parse(cleaned.slice(start, end + 1));
+          if (sliced && typeof sliced === "object" && !Array.isArray(sliced)) {
+            return sliced as Record<string, unknown>;
+          }
+        } catch {
+          return null;
+        }
       }
     }
-    return null;
   }
+
+  return null;
+}
+
+function normalizeExtractedFields(
+  raw: Record<string, unknown>,
+  originalPrompt: string
+) {
+  const promptLower = originalPrompt.toLowerCase();
+
+  // 1. Detect E-FWD format first so mentioning "big step fwd" automatically sets brand = "E-FWD"
+  const rawFormat = String(raw.efwdFormat || "").trim().toUpperCase();
+  let matchedFormat =
+    EFWD_FORMATS.find((f) => f === rawFormat) ||
+    EFWD_FORMATS.find((f) => promptLower.includes(f.toLowerCase())) ||
+    "";
+
+  // 2. Brand
+  const rawBrand = String(raw.brand || "").trim();
+  let brand: "Energy Voice" | "E-FWD" =
+    rawBrand === "E-FWD" ||
+    matchedFormat !== "" ||
+    promptLower.includes("e-fwd") ||
+    promptLower.includes("efwd")
+      ? "E-FWD"
+      : "Energy Voice";
+
+  if (brand !== "E-FWD") {
+    matchedFormat = "";
+  }
+
+  // 3. Classification
+  const rawClass = String(raw.classification || "").trim();
+  const classification: "Editorial" | "Commercial" =
+    rawClass === "Commercial" ||
+    /\b(commercial|sponsored|sponsor|advertorial|paid)\b/i.test(originalPrompt)
+      ? "Commercial"
+      : "Editorial";
+
+  // 4. Booking Type
+  const rawType = String(raw.bookingType || "").trim();
+  const bookingType =
+    BOOKING_TYPES.find((t) => t.toLowerCase() === rawType.toLowerCase()) ||
+    "Record and Edit";
+
+  // 5. Location
+  const rawAddress = String(raw.locationAddress || "").trim();
+  const rawLocMode = String(raw.locationMode || "").trim();
+  const locationMode: "Physical Location" | "Online Only" =
+    rawLocMode === "Physical Location" || rawAddress.length > 0
+      ? "Physical Location"
+      : "Online Only";
+
+  // 6. Photographer
+  const photographerRequired =
+    typeof raw.photographerRequired === "boolean"
+      ? raw.photographerRequired
+      : /\b(photographer|photography|stills|eve conroy)\b/i.test(originalPrompt) &&
+        !/\b(no|without|don't need|do not need)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
+          originalPrompt
+        );
+
+  // 7. Booking Details fallback so it is never blank
+  const bookingDetails =
+    String(raw.bookingDetails || "").trim() || originalPrompt.trim();
+
+  return {
+    classification,
+    brand,
+    efwdFormat: matchedFormat,
+    bookingType,
+    bookingDetails,
+    deliverables: String(raw.deliverables || "").trim(),
+    date: String(raw.date || "").trim(),
+    endDate: String(raw.endDate || "").trim(),
+    startTime: String(raw.startTime || "").trim(),
+    endTime: String(raw.endTime || "").trim(),
+    locationMode,
+    locationAddress: locationMode === "Physical Location" ? rawAddress : "",
+    photographerRequired,
+    notes: String(raw.notes || "").trim(),
+    missingInfo: Array.isArray(raw.missingInfo)
+      ? raw.missingInfo.map((item) => String(item).trim()).filter(Boolean)
+      : [],
+  };
 }
 
 export async function POST(request: NextRequest) {
@@ -55,7 +163,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const rawText = typeof body.text === "string" ? body.text.trim() : "";
 
-    if (!rawText || rawText.length < 8) {
+    if (!rawText || rawText.length < 6) {
       return NextResponse.json(
         { error: "Please describe the booking you want to create." },
         { status: 400 }
@@ -88,32 +196,27 @@ export async function POST(request: NextRequest) {
 
     const systemPrompt = [
       "You are a video production booking assistant for Energy Voice and E-FWD.",
-      `Today's date is ${dayOfWeek}, ${todayIso}. Use this to resolve relative dates like 'tomorrow', 'next Tuesday', or 'this Friday'.`,
-      "Extract a complete booking request from the user's natural-language description.",
-      "Respond ONLY with a valid JSON object matching this exact schema:",
+      `Today's date is ${dayOfWeek}, ${todayIso}. Resolve dates like 'December 15' or 'next Thursday' into YYYY-MM-DD (using the next upcoming occurrence of that date).`,
+      "Extract a structured booking from the user's request and return ONLY a flat JSON object with these exact top-level keys:",
       JSON.stringify({
         classification: "Editorial | Commercial",
         brand: "Energy Voice | E-FWD",
-        efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if brand is E-FWD, otherwise empty string`,
-        bookingType: `Exact match from: ${BOOKING_TYPES.join(", ")}`,
-        bookingDetails: "Clear, well-written 2-4 sentence production brief based on the prompt",
-        deliverables: "Bullet or comma-separated expected video/social deliverables",
-        date: "YYYY-MM-DD start date if mentioned or implied, otherwise empty string",
-        endDate: "YYYY-MM-DD end date (same as date for single-day shoots), otherwise empty string",
-        startTime: "HH:MM (24-hour, e.g. 09:00) if mentioned, otherwise empty string",
-        endTime: "HH:MM (24-hour, e.g. 17:00) if mentioned, otherwise empty string",
+        efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if E-FWD, otherwise ""`,
+        bookingType: `One of [${BOOKING_TYPES.join(", ")}]`,
+        bookingDetails: "Clear 2-3 sentence production brief describing the client/subject, series, and shoot",
+        deliverables: "Expected video/social deliverables if mentioned, otherwise ''",
+        date: "YYYY-MM-DD start date",
+        endDate: "YYYY-MM-DD end date (same as date for single-day shoots)",
+        startTime: "HH:MM (24-hour) if mentioned, otherwise ''",
+        endTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         locationMode: "Physical Location | Online Only",
-        locationAddress: "Venue, building, or city if physical location, otherwise empty string",
+        locationAddress: "Full venue/building and city (e.g. '3T Base, Aberdeen'), or '' if online",
         photographerRequired: false,
-        notes: "Any extra speaker names, guest links, or logistical constraints",
-        missingInfo: [
-          "Short reminders for any key fields not specified in the prompt (e.g. 'Confirm exact venue address', 'Confirm shoot date')",
-        ],
+        notes: "Any extra logistical notes",
+        missingInfo: ["Short reminders for any key fields still missing (e.g. 'Confirm shoot start and end times')"],
       }),
-      `Allowed classifications: ${CLASSIFICATIONS.join(", ")}. Default to Editorial unless sponsored/commercial/client-funded is mentioned.`,
-      `Allowed brands: ${BRANDS.join(", ")}. Default to Energy Voice unless E-FWD or an E-FWD series format is mentioned.`,
-      "If a physical venue or city is mentioned (e.g. Aberdeen, London, P&J Live, studio), set locationMode to 'Physical Location'. If Teams/Zoom/remote/online is mentioned or no location is stated, set locationMode to 'Online Only'.",
-      "Set photographerRequired to true if stills, photos, photography, or Eve Conroy are mentioned.",
+      `Allowed classifications: ${CLASSIFICATIONS.join(", ")}.`,
+      `Allowed brands: ${BRANDS.join(", ")}. If any E-FWD format (such as BIG STEP FWD, FWD THINKING, LINKEDIN CINEMATIC SHOWCASE, FWD BUSINESS FILM) is mentioned, set brand to 'E-FWD' and efwdFormat to that exact uppercase format.`,
     ].join("\n");
 
     const aiResponse = await ai.run(model, {
@@ -121,25 +224,21 @@ export async function POST(request: NextRequest) {
         { role: "system", content: systemPrompt },
         { role: "user", content: rawText.slice(0, 6000) },
       ],
-      temperature: 0.15,
+      temperature: 0.1,
       max_tokens: 900,
       response_format: { type: "json_object" },
     });
 
-    const rawOutput =
-      typeof aiResponse?.response === "string"
-        ? aiResponse.response
-        : JSON.stringify(aiResponse);
-
-    const parsed = extractJsonObject(rawOutput);
-    if (!parsed) {
+    const unwrapped = unwrapAiPayload(aiResponse);
+    if (!unwrapped) {
       return NextResponse.json(
         { error: "AI returned an unreadable response. Please retry." },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({ result: parsed }, { status: 200 });
+    const normalized = normalizeExtractedFields(unwrapped, rawText);
+    return NextResponse.json({ result: normalized }, { status: 200 });
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Workers AI request failed.";
