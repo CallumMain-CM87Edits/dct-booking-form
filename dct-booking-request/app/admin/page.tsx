@@ -15,6 +15,14 @@ interface SessionUser {
   role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
+function getSubmissionTimestamp(b: BookingSubmissionResult): number {
+  if (b.submittedAt) {
+    const parsed = Date.parse(b.submittedAt);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return 0;
+}
+
 export default function AdminQueuePage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
@@ -26,7 +34,9 @@ export default function AdminQueuePage() {
   const [statusFilter, setStatusFilter] = useState<string>("ACTIVE");
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [sortOrder, setSortOrder] = useState<"DESC" | "ASC">("DESC");
+  const [sortOrder, setSortOrder] = useState<"SUBMITTED_DESC" | "SUBMITTED_ASC" | "SHOOT_DESC">(
+    "SUBMITTED_DESC"
+  );
 
   useEffect(() => {
     let active = true;
@@ -110,6 +120,7 @@ export default function AdminQueuePage() {
       pending: bookings.filter((b) => b.status === "Pending").length,
       approved: bookings.filter((b) => b.status === "Approved").length,
       amended: bookings.filter((b) => b.status === "Amended").length,
+      postponed: bookings.filter((b) => b.status === "Postponed").length,
       rejected: bookings.filter((b) => b.status === "Rejected").length,
     };
   }, [bookings]);
@@ -138,15 +149,25 @@ export default function AdminQueuePage() {
         );
       })
       .sort((a, b) => {
-        const primaryCmp =
-          sortOrder === "DESC"
-            ? (b.date || "").localeCompare(a.date || "")
-            : (a.date || "").localeCompare(b.date || "");
-        if (primaryCmp !== 0) return primaryCmp;
+        if (sortOrder === "SHOOT_DESC") {
+          const shootCmp = (b.date || "").localeCompare(a.date || "");
+          if (shootCmp !== 0) return shootCmp;
+        }
 
-        return sortOrder === "DESC"
-          ? (b.submittedAt || "").localeCompare(a.submittedAt || "")
-          : (a.submittedAt || "").localeCompare(b.submittedAt || "");
+        const timeA = getSubmissionTimestamp(a);
+        const timeB = getSubmissionTimestamp(b);
+        if (timeA !== timeB) {
+          return sortOrder === "SUBMITTED_ASC" ? timeA - timeB : timeB - timeA;
+        }
+
+        const rawSubCmp = (b.submittedAt || "").localeCompare(
+          a.submittedAt || ""
+        );
+        if (rawSubCmp !== 0) {
+          return sortOrder === "SUBMITTED_ASC" ? -rawSubCmp : rawSubCmp;
+        }
+
+        return (b.date || "").localeCompare(a.date || "");
       });
   }, [bookings, statusFilter, brandFilter, searchQuery, sortOrder]);
 
@@ -192,6 +213,7 @@ export default function AdminQueuePage() {
     { key: "Pending", label: "Pending Review", count: counts.pending },
     { key: "Approved", label: "Approved", count: counts.approved },
     { key: "Amended", label: "Amendments", count: counts.amended },
+    { key: "Postponed", label: "Postponed", count: counts.postponed },
     { key: "ALL", label: "All Bookings", count: counts.total },
   ];
 
@@ -220,7 +242,7 @@ export default function AdminQueuePage() {
             }}
           >
             {user
-              ? `Signed in as ${user.name} (${user.role}) — Sorted with most recent bookings at the top.`
+              ? `Signed in as ${user.name} (${user.role}) — Ordered by submission date (most recently submitted at the top).`
               : "Manage incoming booking approvals, crew assignments, and post-production review links."}
           </p>
         </div>
@@ -283,7 +305,7 @@ export default function AdminQueuePage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
           gap: "12px",
           marginBottom: "18px",
         }}
@@ -387,12 +409,15 @@ export default function AdminQueuePage() {
             fontSize: "13px",
           }}
         >
-          <option value="ACTIVE">Active (Pending, Amended &amp; Approved)</option>
-          <option value="ALL">All Bookings (Including Rejected)</option>
+          <option value="ACTIVE">
+            Active (Pending, Amended, Postponed &amp; Approved)
+          </option>
+          <option value="ALL">All Bookings (Including Cancelled)</option>
           <option value="Pending">Pending Only</option>
           <option value="Approved">Approved Only</option>
           <option value="Amended">Amended Only</option>
-          <option value="Rejected">Rejected Only</option>
+          <option value="Postponed">Postponed Only</option>
+          <option value="Rejected">Cancelled / Rejected Only</option>
         </select>
 
         <select
@@ -416,7 +441,14 @@ export default function AdminQueuePage() {
         <select
           aria-label="Sort order"
           value={sortOrder}
-          onChange={(e) => setSortOrder(e.target.value as "DESC" | "ASC")}
+          onChange={(e) =>
+            setSortOrder(
+              e.target.value as
+                | "SUBMITTED_DESC"
+                | "SUBMITTED_ASC"
+                | "SHOOT_DESC"
+            )
+          }
           style={{
             padding: "7px 10px",
             borderRadius: "4px",
@@ -426,8 +458,9 @@ export default function AdminQueuePage() {
             fontSize: "13px",
           }}
         >
-          <option value="DESC">Sort: Most Recent First</option>
-          <option value="ASC">Sort: Oldest First</option>
+          <option value="SUBMITTED_DESC">Sort: Recently Submitted First</option>
+          <option value="SUBMITTED_ASC">Sort: Earliest Submitted First</option>
+          <option value="SHOOT_DESC">Sort: Shoot Date (Newest First)</option>
         </select>
 
         <input
@@ -606,7 +639,7 @@ export default function AdminQueuePage() {
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {formatDisplayDate(booking.date)}
+                        Shoot: {formatDisplayDate(booking.date)}
                         {isMultiDay
                           ? ` → ${formatDisplayDate(booking.endDate)}`
                           : ""}{" "}
@@ -692,7 +725,11 @@ export default function AdminQueuePage() {
                       <strong>Crew:</strong> {assignedNames}
                     </span>
                     <span>
-                      <strong>Requester:</strong> {booking.requesterName} (
+                      <strong>Submitted:</strong>{" "}
+                      {booking.submittedAt
+                        ? formatDisplayDate(booking.submittedAt)
+                        : "—"}{" "}
+                      · <strong>Requester:</strong> {booking.requesterName} (
                       {booking.requesterEmail})
                     </span>
                   </div>
