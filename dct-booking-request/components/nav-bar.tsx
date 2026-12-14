@@ -162,26 +162,6 @@ export function NavBar() {
             >
               Booking Queue
             </Link>
-                        <Link
-              href="/members"
-              aria-current={pathname === "/members" || pathname.startsWith("/members/") ? "page" : undefined}
-              style={{
-                padding: "4px 6px",
-                borderRadius: "4px",
-                color:
-                  pathname === "/members" || pathname.startsWith("/members/")
-                    ? "var(--color-primary)"
-                    : "var(--color-text-main)",
-                backgroundColor:
-                  pathname === "/members" || pathname.startsWith("/members/")
-                    ? "var(--color-primary-light)"
-                    : "transparent",
-                textDecoration: "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Member Hub
-            </Link>
             <Link
               href="/archive"
               aria-current={pathname === "/archive" ? "page" : undefined}

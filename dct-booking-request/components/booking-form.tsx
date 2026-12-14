@@ -120,14 +120,6 @@ export function BookingForm() {
   });
 
   const selectedBrand = watch("brand");
-  const selectedCompanyName = watch("companyName");
-  const matchedMember = selectedCompanyName
-    ? membersList.find(
-        (m: MemberRecord) =>
-          m.companyName.trim().toLowerCase() === selectedCompanyName.trim().toLowerCase()
-      ) || null
-    : null;
-
   const selectedBookingType = watch("bookingType");
   const selectedLocationMode = watch("locationMode");
   const startDateValue = watch("date");

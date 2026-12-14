@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS bookings (
   reference TEXT PRIMARY KEY,
   status TEXT NOT NULL DEFAULT 'Pending',
-  company_name TEXT,
   classification TEXT NOT NULL,
   brand TEXT NOT NULL,
   booking_type TEXT NOT NULL,
@@ -46,17 +45,4 @@ CREATE TABLE IF NOT EXISTS diary_events (
   owner_name TEXT NOT NULL,
   owner_email TEXT NOT NULL,
   created_at TEXT NOT NULL
-);
-
-
-CREATE TABLE IF NOT EXISTS members (
-  id TEXT PRIMARY KEY,
-  slug TEXT UNIQUE NOT NULL,
-  company_name TEXT UNIQUE NOT NULL,
-  logo_url TEXT,
-  website_url TEXT,
-  sharepoint_url TEXT,
-  ai_blurb TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
 );
