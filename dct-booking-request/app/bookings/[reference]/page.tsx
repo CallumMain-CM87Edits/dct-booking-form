@@ -595,25 +595,26 @@ export default function BookingDetailPage() {
             <span>{statusMeta.label}</span>
           </span>
 
-          {isStaffOrAdmin && (
-            <div
       {booking.status === "Postponed" && (
         <div
           role="status"
           style={{
-            padding: "12px 14px",
+            padding: "10px 14px",
             borderRadius: "6px",
             backgroundColor: "#f3e8ff",
             border: "2px solid #8b5cf6",
             color: "#5b21b6",
             fontSize: "13px",
             fontWeight: 700,
-            marginBottom: "14px",
+            width: "100%",
           }}
         >
           Postponed — Rescheduled to the first Monday of next month ({formatDisplayDate(booking.date)}).
         </div>
       )}
+
+          {isStaffOrAdmin && (
+            <div
               style={{
                 display: "inline-flex",
                 flexWrap: "wrap",
