@@ -176,3 +176,15 @@ export interface DiaryEventItem {
   ownerEmail: string;
   createdAt: string;
 }
+
+export interface MemberRecord {
+  id: string;
+  slug: string;
+  companyName: string;
+  logoUrl?: string;
+  websiteUrl?: string;
+  sharepointUrl?: string;
+  aiBlurb?: string;
+  createdAt: string;
+  updatedAt: string;
+}
