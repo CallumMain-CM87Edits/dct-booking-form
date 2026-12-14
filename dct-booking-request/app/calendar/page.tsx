@@ -741,8 +741,10 @@ export default function CalendarPage() {
           Loading calendar schedule...
         </div>
       ) : (
+        <div style={{ overflowX: "auto", width: "100%" }}>
         <div
           style={{
+            minWidth: "680px",
             display: "grid",
             gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
             borderLeft: "1px solid var(--color-border)",
@@ -903,6 +905,7 @@ export default function CalendarPage() {
               </div>
             );
           })}
+        </div>
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import type { MemberRecord } from "@/types/booking";
+import { MemberRecord } from "@/types/booking";
 import { readJsonResponse } from "@/lib/http-json";
 
 interface MemberWithCounts extends MemberRecord {
@@ -55,7 +55,7 @@ export default function MemberHubDirectoryPage() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return members;
     return members.filter(
-      (m: MemberWithCounts) =>
+      (m) =>
         m.companyName.toLowerCase().includes(q) ||
         (m.aiBlurb || "").toLowerCase().includes(q)
     );
@@ -168,19 +168,13 @@ export default function MemberHubDirectoryPage() {
           No members match &ldquo;{searchQuery}&rdquo;.
         </div>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-            gap: "14px",
-          }}
-        >
-          {filteredMembers.map((member: MemberWithCounts) => {
+        <div className="members-grid-4x4">
+          {filteredMembers.map((member) => {
             const logoSrc = safeExternalUrl(member.logoUrl);
             const initials = member.companyName
               .split(/\s+/)
               .slice(0, 2)
-              .map((w: string) => w[0] || "")
+              .map((w) => w[0] || "")
               .join("")
               .toUpperCase();
 
