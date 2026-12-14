@@ -223,7 +223,8 @@ export function BookingForm() {
           typeof r.brand === "string" &&
           (BRANDS as readonly string[]).includes(r.brand)
         ) {
-          setValue("brand", r.brand, {
+          const validBrand = r.brand as BookingFormValues["brand"];
+          setValue("brand", validBrand, {
             shouldValidate: true,
             shouldDirty: true,
           });
