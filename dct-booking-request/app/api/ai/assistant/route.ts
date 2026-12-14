@@ -133,6 +133,111 @@ function isIsoDate(val: string): boolean {
   );
 }
 
+const MONTH_MAP: Record<string, number> = {
+  jan: 0,
+  january: 0,
+  feb: 1,
+  february: 1,
+  mar: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  may: 4,
+  jun: 5,
+  june: 5,
+  jul: 6,
+  july: 6,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  oct: 9,
+  october: 9,
+  nov: 10,
+  november: 10,
+  dec: 11,
+  december: 11,
+};
+
+function formatUtcIso(year: number, monthZeroIdx: number, day: number): string | null {
+  const dt = new Date(Date.UTC(year, monthZeroIdx, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== monthZeroIdx ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(dt.getUTCFullYear()).padStart(4, "0")}-${String(
+    dt.getUTCMonth() + 1
+  ).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function inferDiaryDateRangeFromText(
+  text: string,
+  refYear: number,
+  refMonthZeroIdx: number
+): { startDate: string; endDate: string } | null {
+  const rangeRegex =
+    /\b([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:to|-|–|—|through|until)\s*)([a-z]+)?\s*(\d{1,2})(?:st|nd|rd|th)?\b/i;
+  const m = text.match(rangeRegex);
+  if (!m) return null;
+
+  const startMonthRaw = m[1].toLowerCase();
+  const startDay = Number(m[2]);
+  const endMonthRaw = (m[3] || m[1]).toLowerCase();
+  const endDay = Number(m[4]);
+
+  const startMonthIdx = MONTH_MAP[startMonthRaw];
+  const endMonthIdx = MONTH_MAP[endMonthRaw];
+  if (startMonthIdx === undefined || endMonthIdx === undefined) return null;
+
+  // Choose start year: if startMonthIdx is earlier than refMonthZeroIdx (e.g. Jan when in Dec), next year; else refYear
+  let startYear = refYear;
+  if (startMonthIdx < refMonthZeroIdx - 1) {
+    startYear = refYear + 1;
+  }
+
+  let endYear = startYear;
+  if (endMonthIdx < startMonthIdx) {
+    endYear = startYear + 1;
+  }
+
+  const startIso = formatUtcIso(startYear, startMonthIdx, startDay);
+  const endIso = formatUtcIso(endYear, endMonthIdx, endDay);
+  if (!startIso || !endIso) return null;
+
+  return {
+    startDate: startIso,
+    endDate: endIso >= startIso ? endIso : startIso,
+  };
+}
+
+function isHolidayOrTravelIntentText(text: string): {
+  matched: boolean;
+  eventType: "Holiday" | "Travel";
+} {
+  const isTravel =
+    /\b(travel|travelling|traveling|flight|flights|fly|flying|train|trains|drive|driving|road\s*trip|commute|trip)\b/i.test(
+      text
+    ) && !/\b(holiday|holidays|annual\s*leave|vacation|time\s*off|pto|day\s*off|days\s*off)\b/i.test(text);
+
+  const isHolidayOrLeave =
+    /\b(holidays?|annual\s*leave|vacation|vacations|time\s*off|pto|day\s*off|days\s*off|off\s*work|out\s*of\s*office|ooo)\b/i.test(
+      text
+    );
+
+  if (isHolidayOrLeave) {
+    return { matched: true, eventType: "Holiday" };
+  }
+  if (isTravel) {
+    return { matched: true, eventType: "Travel" };
+  }
+  return { matched: false, eventType: "Holiday" };
+}
+
+
 export async function POST(request: NextRequest) {
   try {
     const user = await getSessionUserFromRequest(request);
@@ -326,6 +431,30 @@ export async function POST(request: NextRequest) {
 
     const now = new Date();
     const todayIso = now.toISOString().split("T")[0];
+    const inferredDiary = isHolidayOrTravelIntentText(rawText);
+    const inferredRange = inferDiaryDateRangeFromText(
+      rawText,
+      now.getUTCFullYear(),
+      now.getUTCMonth()
+    );
+
+    if (inferredDiary.matched) {
+      const startDate = inferredRange?.startDate || todayIso;
+      const endDate = inferredRange?.endDate || startDate;
+      return NextResponse.json(
+        {
+          intent: "add_diary_event",
+          diaryDraft: {
+            eventType: inferredDiary.eventType,
+            title: `${user.name} — ${inferredDiary.eventType}`,
+            startDate,
+            endDate,
+            notes: rawText,
+          },
+        },
+        { status: 200 }
+      );
+    }
 
     if (!ai || typeof ai.run !== "function") {
       // Fallback heuristic if Workers AI binding isn't present in local/dev
@@ -423,15 +552,17 @@ export async function POST(request: NextRequest) {
           ? "Travel"
           : "Holiday";
       const startDate =
-        typeof parsed.startDate === "string" && isIsoDate(parsed.startDate.trim())
+        inferredRange?.startDate ||
+        (typeof parsed.startDate === "string" && isIsoDate(parsed.startDate.trim())
           ? parsed.startDate.trim()
-          : todayIso;
+          : todayIso);
       const endDate =
-        typeof parsed.endDate === "string" &&
+        inferredRange?.endDate ||
+        (typeof parsed.endDate === "string" &&
         isIsoDate(parsed.endDate.trim()) &&
         parsed.endDate.trim() >= startDate
           ? parsed.endDate.trim()
-          : startDate;
+          : startDate);
       const title =
         typeof parsed.title === "string" && parsed.title.trim()
           ? parsed.title.trim()
