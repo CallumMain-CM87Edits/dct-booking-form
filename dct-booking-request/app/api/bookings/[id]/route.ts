@@ -13,7 +13,7 @@ import {
 } from "@/lib/db";
 import { notifyBookingStatusChanged } from "@/lib/email";
 import { notifyBookingAssetLinksAdded } from "@/lib/asset-notifications";
-import { addSixMonthsIsoDate } from "@/lib/utils";
+import { addSixMonthsIsoDate, getFirstMondayOfNextMonthIsoDate } from "@/lib/utils";
 import {
   AssignedStaffMember,
   BOOKING_STATUSES,
@@ -121,12 +121,12 @@ export async function PATCH(
     }
 
     if (body.requesterAction === "postpone" && (isOwner || isStaffOrAdmin)) {
-      const nextDate = addSixMonthsIsoDate(existing.date);
-      const nextEndDate = addSixMonthsIsoDate(existing.endDate || existing.date);
+      const nextDate = getFirstMondayOfNextMonthIsoDate(existing.date);
+      const nextEndDate = getFirstMondayOfNextMonthIsoDate(existing.endDate || existing.date) || nextDate;
       const reasonNote =
         typeof body.reason === "string" && body.reason.trim()
-          ? `Postponed by ${user.name} (+6 months to ${nextDate}): ${body.reason.trim()}`
-          : `Postponed by ${user.name} (+6 months to ${nextDate})`;
+          ? `Postponed by ${user.name} (first Monday next month: ${nextDate}): ${body.reason.trim()}`
+          : `Postponed by ${user.name} (first Monday next month: ${nextDate})`;
       const mergedNotes = existing.notes
         ? `${existing.notes}
 ${reasonNote}`
@@ -211,8 +211,8 @@ ${reasonNote}`
         typeof body.adminNotes === "string" ? body.adminNotes.trim() : undefined;
 
       if (nextStatus === "Postponed" && existing.status !== "Postponed") {
-        const nextDate = addSixMonthsIsoDate(existing.date);
-        const nextEndDate = addSixMonthsIsoDate(existing.endDate || existing.date);
+        const nextDate = getFirstMondayOfNextMonthIsoDate(existing.date);
+        const nextEndDate = getFirstMondayOfNextMonthIsoDate(existing.endDate || existing.date) || nextDate;
         await updateBookingDetailsByUser(existing.reference, {
           bookingDetails: existing.bookingDetails,
           deliverables: existing.deliverables,

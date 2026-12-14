@@ -10,7 +10,7 @@ import {
   BookingSubmissionResult,
 } from "@/types/booking";
 import {
-  addSixMonthsIsoDate,
+  getFirstMondayOfNextMonthIsoDate,
   formatDisplayDate,
   getStatusMeta,
 } from "@/lib/utils";
@@ -46,6 +46,23 @@ interface BookingConflictsApiResponse {
 function IconCheck() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {booking.status === "Postponed" && (
+        <div
+          role="status"
+          style={{
+            padding: "12px 14px",
+            borderRadius: "6px",
+            backgroundColor: "#f3e8ff",
+            border: "2px solid #8b5cf6",
+            color: "#5b21b6",
+            fontSize: "13px",
+            fontWeight: 700,
+            marginBottom: "14px",
+          }}
+        >
+          Postponed — Rescheduled to the first Monday of next month ({formatDisplayDate(booking.date)}).
+        </div>
+      )}
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
@@ -302,7 +319,7 @@ export default function BookingDetailPage() {
 
   const handleRequesterAction = async (action: "postpone" | "cancel") => {
     if (!booking) return;
-    const previewDate = formatDisplayDate(addSixMonthsIsoDate(booking.date));
+    const previewDate = formatDisplayDate(getFirstMondayOfNextMonthIsoDate(booking.date));
     const confirmText =
       action === "postpone"
         ? `Postpone ${booking.reference}? This will mark the booking as Postponed and automatically move the date 6 months forward to ${previewDate}.`
@@ -519,7 +536,7 @@ export default function BookingDetailPage() {
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
   const isEfwd = booking.brand === "E-FWD";
   const postponedPreviewDate = formatDisplayDate(
-    addSixMonthsIsoDate(booking.date)
+    getFirstMondayOfNextMonthIsoDate(booking.date)
   );
 
   return (

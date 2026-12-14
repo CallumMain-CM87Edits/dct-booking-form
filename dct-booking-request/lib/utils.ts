@@ -193,3 +193,30 @@ export function getEffectiveBookingCategory(
 
   return "Upcoming";
 }
+
+export function getFirstMondayOfNextMonthIsoDate(isoDate?: string | null): string {
+  if (!isoDate) return "";
+  const clean = isoDate.split("T")[0].trim();
+  const parts = clean.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return clean;
+  }
+
+  const [year, month] = parts;
+  // Next month (0-indexed month + 1)
+  const nextMonthZeroIdx = month; // since `month` is 1..12, `month` in 0-indexed Date.UTC is next month
+  const firstOfNextMonth = new Date(Date.UTC(year, nextMonthZeroIdx, 1));
+  const utcDayOfWeek = firstOfNextMonth.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const daysUntilMonday = (1 - utcDayOfWeek + 7) % 7;
+  const firstMonday = new Date(
+    Date.UTC(
+      firstOfNextMonth.getUTCFullYear(),
+      firstOfNextMonth.getUTCMonth(),
+      1 + daysUntilMonday
+    )
+  );
+
+  return `${String(firstMonday.getUTCFullYear()).padStart(4, "0")}-${String(
+    firstMonday.getUTCMonth() + 1
+  ).padStart(2, "0")}-${String(firstMonday.getUTCDate()).padStart(2, "0")}`;
+}
