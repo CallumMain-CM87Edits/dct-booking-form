@@ -23,6 +23,26 @@ interface SessionUser {
   role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
+interface AuthMeResponse {
+  user?: SessionUser | null;
+}
+
+interface BookingDetailApiResponse {
+  error?: string;
+  booking?: BookingSubmissionResult;
+  staffUsers?: AssignedStaffMember[];
+}
+
+interface BookingPatchApiResponse {
+  error?: string;
+  booking?: BookingSubmissionResult;
+}
+
+interface BookingConflictsApiResponse {
+  crewConflictsByUserId?: Record<string, ConflictItem[]>;
+  photographerConflicts?: ConflictItem[];
+}
+
 function IconCheck() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -64,8 +84,8 @@ export default function BookingDetailPage() {
     ? decodeURIComponent(params.reference)
     : "";
 
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [booking, setBooking] = useState<BookingSubmissionResult | null>(null);
+  const [user, setUser] = useState<SessionUser null |>(null);
+  const [booking, setBooking] = useState<BookingSubmissionResult null |>(null);
   const [staffUsers, setStaffUsers] = useState<AssignedStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -134,12 +154,12 @@ export default function BookingDetailPage() {
         if (!active) return;
 
         if (meRes.ok) {
-          const meData = await meRes.json();
+          const meData = (await meRes.json()) as AuthMeResponse;
           setUser(meData.user || null);
         }
 
-        const data = await bookingRes.json();
-        if (!bookingRes.ok) {
+        const data = (await bookingRes.json()) as BookingDetailApiResponse;
+        if (!bookingRes.ok || !data.booking) {
           setError(data.error || "Booking not found.");
           setLoading(false);
           return;
@@ -180,7 +200,7 @@ export default function BookingDetailPage() {
         });
         const res = await fetch(`/api/bookings/conflicts?${params.toString()}`);
         if (!active || !res.ok) return;
-        const data = await res.json();
+        const data = (await res.json()) as BookingConflictsApiResponse;
         setCrewConflictsByUserId(data.crewConflictsByUserId || {});
         setPhotographerConflicts(
           Array.isArray(data.photographerConflicts)
@@ -259,10 +279,10 @@ export default function BookingDetailPage() {
         }
       );
 
-      const data = await res.json();
+      const data = (await res.json()) as BookingPatchApiResponse;
       setActionBusy(false);
 
-      if (!res.ok) {
+      if (!res.ok || !data.booking) {
         setError(data.error || `Failed to mark booking as ${nextStatus}.`);
         return;
       }
@@ -307,10 +327,10 @@ export default function BookingDetailPage() {
         }
       );
 
-      const data = await res.json();
+      const data = (await res.json()) as BookingPatchApiResponse;
       setActionBusy(false);
 
-      if (!res.ok) {
+      if (!res.ok || !data.booking) {
         setError(data.error || `Failed to ${action} booking.`);
         return;
       }
@@ -358,10 +378,10 @@ export default function BookingDetailPage() {
         }
       );
 
-      const data = await res.json();
+      const data = (await res.json()) as BookingPatchApiResponse;
       setActionBusy(false);
 
-      if (!res.ok) {
+      if (!res.ok || !data.booking) {
         setError(data.error || "Failed to submit booking amendment.");
         return;
       }
@@ -425,10 +445,10 @@ export default function BookingDetailPage() {
         }
       );
 
-      const data = await res.json();
+      const data = (await res.json()) as BookingPatchApiResponse;
       setSaving(false);
 
-      if (!res.ok) {
+      if (!res.ok || !data.booking) {
         setError(data.error || "Failed to save booking updates.");
         return;
       }
@@ -504,7 +524,6 @@ export default function BookingDetailPage() {
 
   return (
     <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px 48px" }}>
-      {/* Top Desk Header */}
       <div
         style={{
           display: "flex",
@@ -621,7 +640,7 @@ export default function BookingDetailPage() {
                     cursor: actionBusy ? "not-allowed" : "pointer",
                   }}
                 >
-                  <IconCheck />
+                  <IconCheck/>
                   <span>Approve</span>
                 </button>
               )}
@@ -645,7 +664,7 @@ export default function BookingDetailPage() {
                     cursor: actionBusy ? "not-allowed" : "pointer",
                   }}
                 >
-                  <IconX />
+                  <IconX/>
                   <span>Reject</span>
                 </button>
               )}
@@ -699,7 +718,6 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-      {/* Booking Metadata Card */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
@@ -744,7 +762,7 @@ export default function BookingDetailPage() {
             </div>
             <div className="tabular-nums" style={{ fontWeight: 700, marginTop: "2px" }}>
               {formatDisplayDate(booking.date)}
-              {isMultiDay ? ` → ${formatDisplayDate(booking.endDate)}` : ""} (
+              {isMultiDay ? ` -> ${formatDisplayDate(booking.endDate)}` : ""} (
               {booking.timeRange})
             </div>
           </div>
@@ -835,7 +853,6 @@ export default function BookingDetailPage() {
         )}
       </div>
 
-      {/* Requester & Staff Lifecycle Controls */}
       {canManageBooking && (
         <div
           style={{
@@ -887,7 +904,7 @@ export default function BookingDetailPage() {
                 cursor: "pointer",
               }}
             >
-              <IconEdit />
+              <IconEdit/>
               <span>{showAmendForm ? "Close Amend Form" : "Amend Booking"}</span>
             </button>
 
@@ -926,7 +943,7 @@ export default function BookingDetailPage() {
                 cursor: actionBusy ? "not-allowed" : "pointer",
               }}
             >
-              <IconPause />
+              <IconPause/>
               <span>Postpone (+6 Months)</span>
             </button>
 
@@ -951,7 +968,7 @@ export default function BookingDetailPage() {
                     : "pointer",
               }}
             >
-              <IconX />
+              <IconX/>
               <span>Cancel Booking</span>
             </button>
           </div>
@@ -1104,7 +1121,6 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-      {/* Production Review, Crew Assignment & Deliverable Links */}
       <form
         onSubmit={handleSaveChanges}
         style={{
@@ -1264,7 +1280,7 @@ export default function BookingDetailPage() {
                 <input
                   id="frameio-url"
                   type="url"
-                  placeholder="https://app.frame.io/..."
+                  placeholder="[https://app.frame.io/](https://app.frame.io/)..."
                   value={frameioUrl}
                   onChange={(e) => setFrameioUrl(e.target.value)}
                   style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
