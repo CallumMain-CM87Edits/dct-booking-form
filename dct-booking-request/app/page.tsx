@@ -891,6 +891,35 @@ export default function DashboardPage() {
               </span>
             )}
 
+          {draftFrameio.trim() && (
+            <a
+              href={
+                /^https?:\/\//i.test(draftFrameio.trim())
+                  ? draftFrameio.trim()
+                  : `https://${draftFrameio.trim()}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "4px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-primary)",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontSize: "11px",
+                fontWeight: 700,
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              View Frame Assets
+              <span className="sr-only"> (opens in new tab)</span>
+            </a>
+          )}
+
           {canModifyFrameio && (draftFrameio.trim() || isComplete) && (
             <button
               type="button"

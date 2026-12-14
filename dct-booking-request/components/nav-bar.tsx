@@ -163,17 +163,6 @@ export function NavBar() {
               Booking Queue
             </Link>
             <Link
-              href="/members"
-              aria-current={pathname === "/members" ? "page" : undefined}
-              style={{
-                color: pathname === "/members" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/members" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Member Hub
-            </Link>
-            <Link
               href="/archive"
               aria-current={pathname === "/archive" ? "page" : undefined}
               style={{

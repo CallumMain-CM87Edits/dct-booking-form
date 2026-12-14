@@ -8,7 +8,6 @@ import {
   bookingFormSchema,
   BookingFormValues,
   BookingSubmissionResult,
-  MemberRecord,
   CLASSIFICATIONS,
   BRANDS,
   BOOKING_TYPES,
@@ -85,7 +84,6 @@ export function BookingForm() {
   const [aiMissingInfo, setAiMissingInfo] = useState<string[]>([]);
   const [aiAppliedSummary, setAiAppliedSummary] = useState<string | null>(null);
   const [pendingAddress, setPendingAddress] = useState<string | null>(null);
-  const [membersList, setMembersList] = useState<MemberRecord[]>([]);
 
   const [scheduleOverlaps, setScheduleOverlaps] = useState<ConflictItem[]>([]);
   const [photographerConflicts, setPhotographerConflicts] = useState<ConflictItem[]>([]);
@@ -392,8 +390,6 @@ export function BookingForm() {
   );
 
   useEffect(() => {
-    fetch("/api/members").then((r) => (r.ok ? r.json() : null)).then((d: { members?: MemberRecord[] } | null) => { if (Array.isArray(d?.members)) setMembersList(d.members); }).catch(() => {});
-
     fetch("/api/auth/me")
       .then((res) =>
         res.ok ? (res.json() as Promise<AuthMeResponse>) : Promise.resolve(null)
@@ -570,25 +566,6 @@ export function BookingForm() {
 
         <div className={styles.sectionBody}>
           <div className={styles.grid3}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-companyName" className={styles.label}>
-              Member / Company Name
-            </label>
-            <input
-              id="field-companyName"
-              type="text"
-              list="member-company-options"
-              placeholder="Search or pick a member company..."
-              {...register("companyName")}
-              className={styles.input}
-            />
-            <datalist id="member-company-options">
-              {membersList.map((m) => (
-                <option key={m.id} value={m.companyName} />
-              ))}
-            </datalist>
-          </div>
-
             <div className={styles.fieldGroup}>
               <label htmlFor="field-classification" className={styles.label}>
                 Scope <span className={styles.required} aria-hidden="true">*</span>

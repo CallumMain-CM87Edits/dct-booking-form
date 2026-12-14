@@ -470,18 +470,31 @@ export default function EventArchivePage() {
                       <strong>Requester:</strong> {booking.requesterName} (
                       {booking.requesterEmail})
                     </span>
-                    {booking.frameioUrl && (
-                      <span>
-                        <strong>Frame.io:</strong>{" "}
-                        <a
-                          href={booking.frameioUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: "var(--color-primary)" }}
-                        >
-                          {booking.frameioUrl}
-                        </a>
-                      </span>
+                    {booking.frameioUrl && booking.frameioUrl.trim() && (
+                      <a
+                        href={
+                          /^https?:\/\//i.test(booking.frameioUrl.trim())
+                            ? booking.frameioUrl.trim()
+                            : `https://${booking.frameioUrl.trim()}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          padding: "4px 10px",
+                          borderRadius: "4px",
+                          backgroundColor: "var(--color-primary)",
+                          color: "#ffffff",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          textDecoration: "none",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        View Frame Assets
+                        <span className="sr-only"> (opens in new tab)</span>
+                      </a>
                     )}
                   </div>
                 </div>

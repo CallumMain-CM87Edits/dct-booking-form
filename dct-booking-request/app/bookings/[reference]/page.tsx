@@ -855,6 +855,82 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
+        {(() => {
+          const activeFrameUrl = (booking.frameioUrl || "").trim();
+          if (!activeFrameUrl) return null;
+          const safeFrameHref = /^https?:\/\//i.test(activeFrameUrl)
+            ? activeFrameUrl
+            : `https://${activeFrameUrl}`;
+          return (
+            <div
+              role="region"
+              aria-label="Frame.io Direct Review Link"
+              style={{
+                padding: "14px 16px",
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: "var(--color-primary-light)",
+                border: "1px solid var(--color-primary)",
+                borderLeft: "4px solid var(--color-primary)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                marginBottom: booking.notes ? "12px" : 0,
+              }}
+            >
+              <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: "var(--color-primary)",
+                    marginBottom: "2px",
+                  }}
+                >
+                  Frame.io Direct Review Link
+                </div>
+                <a
+                  href={safeFrameHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: "var(--color-text-main)",
+                    textDecoration: "underline",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {safeFrameHref}
+                </a>
+              </div>
+              <a
+                href={safeFrameHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "8px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Open Frame.io Review
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            </div>
+          );
+        })()}
+
         {booking.notes && (
           <div
             style={{
@@ -1296,14 +1372,42 @@ export default function BookingDetailPage() {
                 <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Frame.io Review URL (sends alert email when added)
                 </label>
-                <input
-                  id="frameio-url"
-                  type="url"
-                  placeholder="https://app.frame.io/..."
-                  value={frameioUrl}
-                  onChange={(e) => setFrameioUrl(e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    id="frameio-url"
+                    type="url"
+                    placeholder="https://app.frame.io/..."
+                    value={frameioUrl}
+                    onChange={(e) => setFrameioUrl(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                  {frameioUrl.trim() && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(frameioUrl.trim())
+                          ? frameioUrl.trim()
+                          : `https://${frameioUrl.trim()}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        padding: "8px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      View Frame Assets
+                      <span className="sr-only"> (opens in new tab)</span>
+                    </a>
+                  )}
+                </div>
               </div>
 
               <div>

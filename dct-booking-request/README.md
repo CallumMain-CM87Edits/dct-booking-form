@@ -1,13 +1,22 @@
 # Energy Video Production Desk (`evbooking.link`)
 
-**Current Version:** `1.9.2`  
+**Current Version:** `1.9.7`  
 **Stack:** Next.js 15 (App Router), TypeScript, Cloudflare Pages & Workers Edge Runtime, Cloudflare D1 (SQLite), Cloudflare Workers AI, and Resend Email API.
 
 ---
 
-## Included in `v1.9.2`
+## Current Capabilities (`v1.9.7`)
 
-- **Brand Palette & Typography:** Energy Voice Orange (`#F04C23`) primary tokens, E-FWD secondary accents (`#0F766E`), and Google Fonts **Barlow Condensed** + **Figtree** (`tabular-nums` for dates and 24-hour times).
-- **Strict TypeScript Hardening:** Typed `.json()` payloads across `components/booking-form.tsx`, `app/bookings/[reference]/page.tsx`, `app/api/ai/booking-assist/route.ts`, and `components/location-search.tsx`.
-- **Edge Rate Limiting & Conflict Guard:** Rate limiting on `/api/ai/booking-assist` (`lib/rate-limit.ts`), conflict sorting (`lib/conflicts.ts`), and automated Frame.io / Event Images email notifications (`lib/asset-notifications.ts`).
-- **Vulnerability Disclosure:** RFC 9116 `security.txt` available at `/.well-known/security.txt` and `/security.txt`.
+- **Brands & Reference Prefixes:** Energy Voice (`EV-`), E-FWD (`EFWD-`), Bunkered (`BUNK-`), and Scots Mag (`SM-`), with brand-specific podcast defaults.
+- **Locations & Studio Presets:** Physical Location (OpenStreetMap lookup), Aberdeen Studio, Dundee Studio, Fleet Street, and Riverside/Zencastr.
+- **Post-Event Asset Lifecycle & Archive:** Automatic 24-hour post-event transition to `Awaiting Assets`, auto-saving Frame.io review links (`Assets in Review` + `View Frame Assets` button), completion sign-off (`Event Complete`), and a full-history `Event Archive` view.
+- **Production Calendar & Diary:** Interactive schedule calendar with accessible, colour-blind-safe Holiday and Travel diary entries and Workers AI natural-language intake.
+- **Strict No-Emoji Policy & Security:** Enforced via GitHub Actions (`.github/workflows/block-emojis.yml`), Edge rate limiting (`lib/rate-limit.ts`), and RFC 9116 `security.txt`.
+
+---
+
+## Future Roadmap
+
+- **HubSpot Outbound Status Sync:** Push booking approval status, Frame.io review URLs, and `Event Complete` milestones from commercial bookings back to linked HubSpot Deals.
+- **Trello or Monday.com Integration (Either / Or):** Adopt either Trello or Monday.com as the single external production board integration (replacing the temporary `staffMasterUrl` link field).
+- **Frame.io Webhook Auto-Completion:** Automatically mark `Assets in Review` bookings as `Event Complete` when approved in Frame.io.
