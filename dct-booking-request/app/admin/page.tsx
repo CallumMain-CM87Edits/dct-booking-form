@@ -6,7 +6,7 @@ import {
   BookingStatus,
   BookingSubmissionResult,
 } from "@/types/booking";
-import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
+import { formatDisplayDate, getStatusMeta, isUpcomingOrTodayEvent } from "@/lib/utils";
 import { readJsonResponse } from "@/lib/http-json";
 
 interface SessionUser {
@@ -249,6 +249,21 @@ export default function AdminQueuePage() {
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          <a
+            href="/archive"
+            style={{
+              padding: "8px 14px",
+              borderRadius: "4px",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg-card)",
+              color: "var(--color-text-main)",
+              fontSize: "13px",
+              fontWeight: 600,
+              textDecoration: "none",
+            }}
+          >
+            Event Archive
+          </a>
           <a
             href="/"
             style={{

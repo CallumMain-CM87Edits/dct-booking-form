@@ -157,6 +157,16 @@ export function NavBar() {
             >
               Booking Queue
             </Link>
+            <Link
+              href="/archive"
+              aria-current={pathname === "/archive" ? "page" : undefined}
+              style={{
+                color: pathname === "/archive" ? "var(--color-primary)" : "var(--color-text-main)",
+                textDecoration: pathname === "/archive" ? "underline" : "none",
+              }}
+            >
+              Event Archive
+            </Link>
             {user.role === "ADMIN" && (
               <Link
                 href="/users"

@@ -1478,15 +1478,17 @@ export default function DashboardPage() {
               >
                 {card.count}
               </div>
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "var(--color-text-subtle)",
-                  marginTop: "2px",
-                }}
-              >
-                {card.hint}
-              </div>
+              {card.key !== "ALL_UPCOMING" && card.key !== "Awaiting Assets" && (
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "var(--color-text-subtle)",
+                    marginTop: "2px",
+                  }}
+                >
+                  {card.hint}
+                </div>
+              )}
             </button>
           );
         })}
@@ -1798,11 +1800,12 @@ export default function DashboardPage() {
             )}
 
             <div
+              aria-hidden="true"
               style={{
-                height: "24px",
+                height: "56px",
                 backgroundColor: "var(--color-bg-canvas)",
-                borderTop: "1px solid var(--color-border)",
-                borderBottom: "1px solid var(--color-border)",
+                borderTop: "2px solid var(--color-border)",
+                borderBottom: "2px solid var(--color-border)",
               }}
             />
 

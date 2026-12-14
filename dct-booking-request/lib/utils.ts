@@ -220,3 +220,45 @@ export function getFirstMondayOfNextMonthIsoDate(isoDate?: string | null): strin
     firstMonday.getUTCMonth() + 1
   ).padStart(2, "0")}-${String(firstMonday.getUTCDate()).padStart(2, "0")}`;
 }
+
+export function getUkTodayIsoDate(nowMs: number = Date.now()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(nowMs));
+}
+
+export function isUpcomingOrTodayEvent(
+  booking: {
+    status: string;
+    date?: string | null;
+    endDate?: string | null;
+    timeRange?: string | null;
+    frameioUrl?: string | null;
+    frameioApproved?: boolean;
+  },
+  nowMs: number = Date.now()
+): boolean {
+  if (booking.status === "Rejected" || booking.status === "Postponed") {
+    return false;
+  }
+  if (booking.frameioApproved || booking.status === "Event Complete") {
+    return false;
+  }
+  if ((booking.frameioUrl || "").trim()) {
+    return false;
+  }
+
+  const todayUkIso = getUkTodayIsoDate(nowMs);
+  const effectiveEndDay = (booking.endDate || booking.date || "").split("T")[0].trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveEndDay)) {
+    // Include any event whose end day is today or in the future, as long as it hasn't passed 24h post-event
+    if (effectiveEndDay >= todayUkIso) {
+      return !isPastEventBy24Hours(booking, nowMs);
+    }
+  }
+
+  return !isPastEventBy24Hours(booking, nowMs);
+}
