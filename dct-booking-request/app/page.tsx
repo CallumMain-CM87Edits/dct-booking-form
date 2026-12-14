@@ -260,7 +260,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div style={{ width: "100%", maxWidth: "100%", margin: "20px auto" }}>
+    <div style={{ maxWidth: "1260px", margin: "24px auto", padding: "0 16px" }}>
       <div
         style={{
           display: "flex",

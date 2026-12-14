@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Figtree, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
+import { NavBar } from "@/components/nav-bar";
 
 const figtree = Figtree({
   subsets: ["latin"],
@@ -32,7 +33,10 @@ export default function RootLayout({
       lang="en-GB"
       className={`${figtree.variable} ${barlowCondensed.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <NavBar />
+        {children}
+      </body>
     </html>
   );
 }
