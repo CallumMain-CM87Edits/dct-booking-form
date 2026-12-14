@@ -25,15 +25,20 @@ export const CLASSIFICATIONS = ["Editorial", "Commercial"] as const;
 export const BOOKING_CLASSIFICATIONS = CLASSIFICATIONS;
 export type BookingClassification = (typeof CLASSIFICATIONS)[number];
 
-export const BRANDS = ["Energy Voice", "E-FWD"] as const;
+export const BRANDS = [
+  "Energy Voice",
+  "E-FWD",
+  "Bunkered",
+  "Scots Mag",
+] as const;
 export const BOOKING_BRANDS = BRANDS;
 export type BookingBrand = (typeof BRANDS)[number];
 
 export const BOOKING_TYPES = [
-  "Event Coverage — Record and Edit",
-  "Commercial / Sponsored — Record and Edit",
+  "Event Coverage",
+  "Commercial / Sponsored",
   "Record and Edit",
-  "Filming / Recording Only",
+  "Interview",
   "Editing / Post-Production Only",
   "Podcast Recording",
   "Photography Only",
@@ -41,6 +46,12 @@ export const BOOKING_TYPES = [
 ] as const;
 
 export type BookingType = (typeof BOOKING_TYPES)[number];
+
+export const BUNKERED_BOOKING_TYPES = ["Podcast", "Other"] as const;
+export type BunkeredBookingType = (typeof BUNKERED_BOOKING_TYPES)[number];
+
+export const SCOTS_MAG_BOOKING_TYPES = ["Podcast", "Other"] as const;
+export type ScotsMagBookingType = (typeof SCOTS_MAG_BOOKING_TYPES)[number];
 
 export const EFWD_FORMATS = [
   "BIG STEP FWD",
@@ -52,8 +63,35 @@ export const EFWD_FORMATS = [
 
 export type EfwdFormat = (typeof EFWD_FORMATS)[number];
 
-export const LOCATION_MODES = ["Physical Location", "Online Only"] as const;
+export const LOCATION_MODES = [
+  "Physical Location",
+  "Aberdeen Studio",
+  "Dundee Studio",
+  "Fleet Street",
+  "Riverside/Zencastr",
+] as const;
 export type LocationMode = (typeof LOCATION_MODES)[number];
+
+export const STUDIO_LOCATION_ADDRESSES: Partial<Record<LocationMode, string>> = {
+  "Aberdeen Studio": "Aberdeen Journals Office, Broad Street, Aberdeen",
+  "Dundee Studio": "Meadowside Office, DC Thomson, Dundee",
+  "Fleet Street": "DC Thomson Fleet Street Office, London",
+};
+
+export function isRemoteLocationMode(mode?: string | null): boolean {
+  return mode === "Riverside/Zencastr" || mode === "Online Only";
+}
+
+export function getDefaultAddressForLocationMode(mode?: string | null): string {
+  if (!mode) return "";
+  return STUDIO_LOCATION_ADDRESSES[mode as LocationMode] || "";
+}
+
+export function getBookingTypesForBrand(brand?: string | null): readonly string[] {
+  if (brand === "Bunkered") return BUNKERED_BOOKING_TYPES;
+  if (brand === "Scots Mag") return SCOTS_MAG_BOOKING_TYPES;
+  return BOOKING_TYPES;
+}
 
 export interface AssignedStaffMember {
   id: string;
@@ -104,7 +142,7 @@ export interface BookingSubmissionResult {
   date: string;
   endDate: string;
   timeRange: string;
-  locationMode: LocationMode;
+  locationMode: LocationMode | string;
   locationAddress?: string;
   locationLatitude?: number | string;
   locationLongitude?: number | string;

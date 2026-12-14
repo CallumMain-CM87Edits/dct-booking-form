@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bookingFormSchema, BookingSubmissionResult } from "@/types/booking";
 import { generateBookingReference } from "@/lib/utils";
+import { getDefaultAddressForLocationMode, isRemoteLocationMode } from "@/types/booking";
 import {
   insertBooking,
   listBookings,
@@ -94,10 +95,11 @@ export async function POST(request: NextRequest) {
       endDate: data.endDate || data.date,
       timeRange: `${data.startTime} - ${data.endTime}`,
       locationMode: data.locationMode,
-      locationAddress:
-        data.locationMode === "Physical Location"
-          ? data.locationAddress
-          : undefined,
+      locationAddress: isRemoteLocationMode(data.locationMode)
+        ? undefined
+        : data.locationAddress?.trim() ||
+          getDefaultAddressForLocationMode(data.locationMode) ||
+          undefined,
       photographerRequired: data.photographerRequired,
       additionalStaff: normalizedAdditionalStaff,
       assignedStaff: [],

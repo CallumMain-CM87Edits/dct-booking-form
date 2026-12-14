@@ -10,6 +10,8 @@ import {
   EfwdFormat,
   LOCATION_MODES,
   LocationMode,
+  getDefaultAddressForLocationMode,
+  isRemoteLocationMode,
 } from "@/types/booking";
 
 export const BULK_CSV_HEADERS = [
@@ -282,7 +284,7 @@ export function validateParsedCsv(
       );
       if (!matchedBrand) {
         errors.push(
-          `brand "${raw.brand || ""}" must be "Energy Voice" or "E-FWD".`
+          `brand "${raw.brand || ""}" must be one of: ${BOOKING_BRANDS.join(", ")}.`
         );
       }
 
@@ -348,7 +350,7 @@ export function validateParsedCsv(
       );
       if (!matchedLocMode) {
         errors.push(
-          `location_mode "${raw.location_mode || ""}" must be "Physical Location" or "Online Only".`
+          `location_mode "${raw.location_mode || ""}" must be one of: ${LOCATION_MODES.join(", ")}.`
         );
       }
 
@@ -427,8 +429,9 @@ export function validateParsedCsv(
               endDate,
               timeRange,
               locationMode: matchedLocMode!,
-              locationAddress:
-                matchedLocMode === "Physical Location" ? locationAddress : undefined,
+              locationAddress: isRemoteLocationMode(matchedLocMode)
+                ? undefined
+                : locationAddress || getDefaultAddressForLocationMode(matchedLocMode) || undefined,
               photographerRequired: Boolean(parsedPhoto),
               additionalStaff: (raw.additional_staff || "").trim() || undefined,
               staffMasterUrl: staffMasterUrl || undefined,

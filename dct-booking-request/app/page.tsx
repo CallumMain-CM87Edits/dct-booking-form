@@ -656,8 +656,8 @@ export default function DashboardPage() {
     const statusMeta = getStatusMeta(displayStatus);
     const isMultiDay = booking.endDate && booking.endDate !== booking.date;
     const locationText =
-      booking.locationMode === "Online Only"
-        ? "Online Only"
+      booking.locationMode === "Riverside/Zencastr" || booking.locationMode === "Online Only"
+        ? "Riverside/Zencastr"
         : booking.locationAddress || "Physical Location";
 
     const draftFrameio =
@@ -1577,6 +1577,8 @@ export default function DashboardPage() {
           <option value="ALL">All Brands</option>
           <option value="Energy Voice">Energy Voice</option>
           <option value="E-FWD">E-FWD</option>
+          <option value="Bunkered">Bunkered</option>
+          <option value="Scots Mag">Scots Mag</option>
         </select>
 
         <select

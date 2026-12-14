@@ -542,11 +542,11 @@ export default function BulkBookingUpload({
                     <td style={{ padding: "8px 10px", fontWeight: 700 }}>
                       {row.valid ? (
                         <span style={{ color: "var(--status-approved-text)" }}>
-                          ✓ Valid
+                           Valid
                         </span>
                       ) : (
                         <span style={{ color: "var(--status-rejected-text)" }}>
-                          ✕ Error
+                           Error
                         </span>
                       )}
                     </td>
@@ -719,7 +719,7 @@ export default function BulkBookingUpload({
                   color: "var(--status-approved-text)",
                 }}
               >
-                ✓ Bulk Import Complete — {importResult.importedCount} Booking(s) Created
+                 Bulk Import Complete — {importResult.importedCount} Booking(s) Created
               </h3>
               <p
                 style={{
