@@ -305,7 +305,7 @@ export default function BookingDetailPage() {
     const previewDate = formatDisplayDate(getFirstMondayOfNextMonthIsoDate(booking.date));
     const confirmText =
       action === "postpone"
-        ? `Postpone ${booking.reference}? This will mark the booking as Postponed and automatically move the date 6 months forward to ${previewDate}.`
+        ? `Postpone ${booking.reference}? This will mark the booking as Postponed and move the date to the first Monday of the next month ${previewDate}.`
         : `Cancel ${booking.reference}? This will mark the booking as Cancelled / Rejected.`;
 
     if (!window.confirm(confirmText)) return;
@@ -340,9 +340,9 @@ export default function BookingDetailPage() {
       setActionReason("");
       setSuccessMsg(
         action === "postpone"
-          ? `Booking postponed — date moved forward 6 months to ${formatDisplayDate(
+          ? `Booking postponed and highlighted — rescheduled to the first Monday of next month (${formatDisplayDate(
               data.booking.date
-            )}.`
+            )}).`
           : "Booking has been cancelled."
       );
     } catch {
@@ -599,17 +599,18 @@ export default function BookingDetailPage() {
         <div
           role="status"
           style={{
-            padding: "10px 14px",
+            padding: "12px 16px",
             borderRadius: "6px",
-            backgroundColor: "#f3e8ff",
-            border: "2px solid #8b5cf6",
-            color: "#5b21b6",
+            backgroundColor: "#ede9fe",
+            border: "2px solid #7c3aed",
+            boxShadow: "0 0 0 3px rgba(124, 58, 237, 0.16)",
+            color: "#4c1d95",
             fontSize: "13px",
-            fontWeight: 700,
+            fontWeight: 800,
             width: "100%",
           }}
         >
-          Postponed — Rescheduled to the first Monday of next month ({formatDisplayDate(booking.date)}).
+          POSTPONED — Rescheduled to the first Monday of next month ({formatDisplayDate(booking.date)}).
         </div>
       )}
 
@@ -892,7 +893,7 @@ export default function BookingDetailPage() {
               margin: "0 0 14px",
             }}
           >
-            Amend details, postpone this booking automatically by 6 months (to{" "}
+            Amend details, postpone this booking to the first Monday of next month ({" "}
             <strong>{postponedPreviewDate}</strong>), or cancel the request.
           </p>
 
@@ -962,7 +963,7 @@ export default function BookingDetailPage() {
               }}
             >
               <IconPause />
-              <span>Postpone (+6 Months)</span>
+              <span>Postpone to 1st Monday Next Month</span>
             </button>
 
             <button
@@ -1178,7 +1179,7 @@ export default function BookingDetailPage() {
                   <option value="Pending">Pending</option>
                   <option value="Approved">Approved</option>
                   <option value="Amended">Amended (Request Changes)</option>
-                  <option value="Postponed">Postponed (+6 Months)</option>
+                  <option value="Postponed">Postponed (1st Monday Next Month)</option>
                   <option value="Rejected">Rejected / Cancelled</option>
                 </select>
               </div>
