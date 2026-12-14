@@ -7,6 +7,7 @@ import {
   listBookings,
   listMembers,
 } from "@/lib/db";
+import type { BookingSubmissionResult, MemberRecord } from "@/types/booking";
 
 export const runtime = "edge";
 
@@ -17,18 +18,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const members = await listMembers();
-    const bookings = await listBookings();
+    const members: MemberRecord[] = await listMembers();
+    const bookings: BookingSubmissionResult[] = await listBookings();
 
-    const membersWithCounts = members.map((m) => {
+    const membersWithCounts = members.map((m: MemberRecord) => {
       const target = m.companyName.trim().toLowerCase();
-      const matched = bookings.filter((b) => {
+      const matched = bookings.filter((b: BookingSubmissionResult) => {
         const bComp = (b.companyName || "").trim().toLowerCase();
         if (bComp && bComp === target) return true;
         const hay = `${b.bookingDetails || ""} ${b.notes || ""} ${b.requesterName || ""}`.toLowerCase();
         return hay.includes(target);
       });
-      const frameCount = matched.filter((b) => Boolean((b.frameioUrl || "").trim())).length;
+      const frameCount = matched.filter((b: BookingSubmissionResult) =>
+        Boolean((b.frameioUrl || "").trim())
+      ).length;
       return {
         ...m,
         bookingCount: matched.length,
