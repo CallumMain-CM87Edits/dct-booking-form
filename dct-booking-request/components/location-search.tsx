@@ -29,12 +29,14 @@ export function LocationSearch({
   const [coordinates, setCoordinates] = useState<{ lat: number; lon: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Sync query when initialAddress is populated programmatically (e.g., by AI)
   useEffect(() => {
-    if (initialAddress !== query) {
+    if (!userTyped && initialAddress !== query) {
       setQuery(initialAddress);
-      setUserTyped(false);
       setIsOpen(false);
+      if (!initialAddress) {
+        setCoordinates(null);
+        setResults([]);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialAddress]);
@@ -70,8 +72,6 @@ export function LocationSearch({
           if (userTyped) {
             setIsOpen(true);
           } else if (data.length > 0) {
-            // Silently attach coordinates & map preview for AI-populated addresses
-            // while keeping the clean venue label in the input
             const lat = parseFloat(data[0].lat);
             const lon = parseFloat(data[0].lon);
             setCoordinates({ lat, lon });

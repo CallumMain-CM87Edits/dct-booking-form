@@ -1,35 +1,28 @@
-# Energy Video Production System (`evbooking.link`)
+# Energy Video Production Desk (`evbooking.link`)
 
-**Current Version:** `1.8.0`  
+**Current Version:** `1.9.1`  
 **Stack:** Next.js 15 (App Router), TypeScript, Cloudflare Pages & Workers Edge Runtime, Cloudflare D1 (SQLite), Cloudflare Workers AI, and Resend Email API.
 
 ---
 
-## Key Features (v1.8.0)
+## Design & Architecture (`v1.9.1`)
 
-1. **Natural-Language Booking Intake (Cloudflare Workers AI)**
-   - Users can describe a shoot in plain English on the Dashboard (**✨ Book with AI**) or directly on `/new` (**✨ Create Booking with AI**) to auto-populate Brand, E-FWD Series Format, Scope, Dates, 24-Hour Times, Venue Geocoding, Deliverables, and Photographer requirements.
-2. **Crew & Photographer Double-Booking Guard**
-   - Real-time overlap checks on `/new` flag overlapping shoots and photographer conflicts before submission.
-   - `/bookings/[reference]` highlights already-booked production crew members (`Booked (N)`) when assigning staff.
-3. **Automated Media & Review Link Notifications**
-   - Adding a **Frame.io Review URL** emails the requester: *"A Frame.IO share link for review has been added to your booking."*
-   - Adding a **SharePoint / Event Images URL** emails the requester: *"Event images have been added to your booking."*
-4. **Role-Based Workflow & Self-Service**
-   - Roles: `ADMIN` (Tier 1 Approver), `AV_STAFF` (Tier 2 Approver), and `BOOKING` (Requester).
-   - Requesters can **Amend**, **Postpone (+6 Months)**, or **Cancel** their own bookings.
-   - Main Dashboard defaults to **My Bookings**, sorted by **Next Booking Set to Happen**, at **15 records per page**.
+- **Brand Palette & Typography:** Built around **Energy Voice Orange** (`#F04C23`) with **E-FWD** secondary accents (`#0F766E`), pairing Google Fonts **Barlow Condensed** (display headings and booking references) with **Figtree** (forms, tables, and briefs).
+- **Brief-to-Booking Intake (Cloudflare Workers AI):** Plain-English shoot descriptions auto-populate Brand, E-FWD Series Format, Scope, Dates, 24-Hour Times, Venue Geocoding, Deliverables, and Photographer flags, protected by edge rate limiting (`lib/rate-limit.ts`).
+- **Crew & Photographer Double-Booking Guard (`lib/conflicts.ts`):** Flags overlapping `Approved` and `Pending` shoots, Eve Conroy photographer overlaps, and already-assigned crew members (`Booked (N)`).
+- **Automated Review & Asset Alerts (`lib/asset-notifications.ts`):** Notifies requesters automatically when a Frame.io review link or SharePoint event images link is added to a booking.
+- **Security Policy (`public/.well-known/security.txt`):** Includes RFC 9116 vulnerability disclosure contact metadata at `/.well-known/security.txt` and `/security.txt`.
 
 ---
 
 ## Cloudflare Pages Configuration
 
-1. **Bindings (`Settings → Functions`):**
-   - **D1 Database Binding:** Variable name `DB` → bound to your D1 database.
-   - **Workers AI Binding:** Variable name `AI` → bound to Cloudflare Workers AI.
-2. **Environment Variables (`Settings → Environment variables`):**
+1. **Bindings (`Settings -> Functions`):**
+   - **D1 Database Binding:** Variable name `DB` -> bound to your D1 database.
+   - **Workers AI Binding:** Variable name `AI` -> bound to Cloudflare Workers AI.
+2. **Environment Variables (`Settings -> Environment variables`):**
    - `RESEND_API_KEY`: Your Resend API key for transactional emails.
-   - `EMAIL_FROM`: Verified sender address (e.g., `Energy Video Booking System <noreply@evbooking.link>`).
+   - `EMAIL_FROM`: Verified sender address (e.g., `Energy Video Production Desk <noreply@evbooking.link>`).
    - `AUTH_SECRET` (or `JWT_SECRET`): Secret key used for session cookies and HMAC password-reset links.
    - `WORKERS_AI_MODEL` *(Optional)*: Defaults to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`.
 
@@ -38,8 +31,8 @@
 ## Roadmap
 
 - **Phase 1 (Complete):** Core intake, approvals, self-service amend/postpone/cancel, dashboard pagination/sorting, password reset, and Workers AI booking intake.
-- **Phase 2 (Complete — v1.8.0):** Crew & photographer double-booking conflict detection and Frame.io / Event Images email alerts.
+- **Phase 2 (Complete — v1.8.0 / v1.9.1):** Crew & photographer double-booking detection, Frame.io / Event Images email alerts, Energy Voice `#F04C23` visual overhaul, edge rate limiting, and RFC 9116 `security.txt`.
 - **Phase 3 (Longer-Term):**
   - Dynamic subscribable `.ics` webcal calendar feeds for Outlook & Apple Calendar.
-  - Trello board/card synchronization.
+  - Trello / Monday.com & Hootsuite integrations, plus Frame.io V4 webhook sync.
   - Microsoft 365 / Entra ID Single Sign-On (SSO).

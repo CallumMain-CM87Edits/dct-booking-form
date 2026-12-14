@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestContext } from "@cloudflare/next-on-pages";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import {
+  checkEdgeRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
+import {
   BOOKING_TYPES,
   BRANDS,
   CLASSIFICATIONS,
@@ -47,7 +52,6 @@ function resolveDateFromPrompt(
   const currentMonth = now.getUTCMonth() + 1;
   const currentDay = now.getUTCDate();
 
-  // 1. Check if AI returned a valid YYYY-MM-DD; if year is in the past, roll forward to upcoming occurrence
   const isoMatch = aiDateRaw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoMatch) {
     let year = Number(isoMatch[1]);
@@ -67,12 +71,11 @@ function resolveDateFromPrompt(
     }
   }
 
-  // 2. Deterministic fallback from prompt text: "December 15" / "Dec 15th" / "15 December" / "15th Dec"
   const monthFirst = prompt.match(
-    /\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i
+    /(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i
   );
   const dayFirst = prompt.match(
-    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s*(\d{4}))?\b/i
+    /(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s*(\d{4}))?/i
   );
 
   let monthNum = 0;
@@ -103,13 +106,12 @@ function resolveDateFromPrompt(
     )}-${String(dayNum).padStart(2, "0")}`;
   }
 
-  // 3. Relative keywords ("tomorrow", "today")
-  if (/\btomorrow\b/i.test(prompt)) {
+  if (/tomorrow/i.test(prompt)) {
     const d = new Date(now);
     d.setUTCDate(d.getUTCDate() + 1);
     return d.toISOString().split("T")[0];
   }
-  if (/\btoday\b/i.test(prompt)) {
+  if (/today/i.test(prompt)) {
     return todayIso;
   }
 
@@ -122,9 +124,8 @@ function resolveLocationFromPrompt(
 ): string {
   if (aiAddressRaw.trim()) return aiAddressRaw.trim();
 
-  // Fallback regex for phrases like "at 3T base in Aberdeen" or "in Aberdeen"
   const atMatch = prompt.match(
-    /\b(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)\vert{}[.,;]\vert{}$)/i
+    /(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)|[.,;]|$)/i
   );
   if (atMatch && atMatch[1]) {
     return atMatch[1].trim();
@@ -185,7 +186,6 @@ function normalizeExtractedFields(
 ) {
   const promptLower = originalPrompt.toLowerCase();
 
-  // 1. E-FWD Format & Brand
   const rawFormat = String(raw.efwdFormat || "").trim().toUpperCase();
   let matchedFormat =
     EFWD_FORMATS.find((f) => f === rawFormat) ||
@@ -205,21 +205,18 @@ function normalizeExtractedFields(
     matchedFormat = "";
   }
 
-  // 2. Classification
   const rawClass = String(raw.classification || "").trim();
   const classification: "Editorial" | "Commercial" =
     rawClass === "Commercial" ||
-    /\b(commercial|sponsored|sponsor|advertorial|paid)\b/i.test(originalPrompt)
+    /(commercial|sponsored|sponsor|advertorial|paid)/i.test(originalPrompt)
       ? "Commercial"
       : "Editorial";
 
-  // 3. Booking Type
   const rawType = String(raw.bookingType || "").trim();
   const bookingType =
     BOOKING_TYPES.find((t) => t.toLowerCase() === rawType.toLowerCase()) ||
     "Record and Edit";
 
-  // 4. Date resolution (AI + deterministic fallback)
   const resolvedStartDate = resolveDateFromPrompt(
     String(raw.date || ""),
     originalPrompt,
@@ -229,12 +226,11 @@ function normalizeExtractedFields(
     resolveDateFromPrompt(String(raw.endDate || ""), originalPrompt, now) ||
     resolvedStartDate;
 
-  // 5. Location resolution (AI + deterministic fallback)
   const resolvedAddress = resolveLocationFromPrompt(
     String(raw.locationAddress || ""),
     originalPrompt
   );
-  const isExplicitlyOnline = /\b(online only|teams|zoom|remote|virtual)\b/i.test(
+  const isExplicitlyOnline = /(online only|teams|zoom|remote|virtual)/i.test(
     originalPrompt
   );
   const locationMode: "Physical Location" | "Online Only" =
@@ -244,18 +240,16 @@ function normalizeExtractedFields(
       ? "Physical Location"
       : "Online Only";
 
-  // 6. Photographer
   const explicitNoPhoto =
-    /\b(no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
+    /(no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills)/i.test(
       originalPrompt
     );
   const photographerRequired = explicitNoPhoto
     ? false
     : typeof raw.photographerRequired === "boolean"
     ? raw.photographerRequired
-    : /\b(photographer|photography|stills|eve conroy)\b/i.test(originalPrompt);
+    : /(photographer|photography|stills|eve conroy)/i.test(originalPrompt);
 
-  // 7. Booking Details
   const bookingDetails =
     String(raw.bookingDetails || "").trim() || originalPrompt.trim();
 
@@ -287,6 +281,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const ip = getClientIp(request);
+    const rl = checkEdgeRateLimit({
+      key: `ai-assist:${user.id}:${ip}`,
+      limit: 15,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(
+        rl.retryAfterSec,
+        "AI intake rate limit reached. Please wait a minute before generating another draft."
+      );
+    }
+
     const body = await request.json();
     const rawText = typeof body.text === "string" ? body.text.trim() : "";
 
@@ -304,7 +311,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Cloudflare Workers AI binding "AI" is not configured under Pages → Settings → Functions.',
+            'Cloudflare Workers AI binding "AI" is not configured under Pages -> Settings -> Functions.',
         },
         { status: 500 }
       );
@@ -330,21 +337,25 @@ export async function POST(request: NextRequest) {
         brand: "Energy Voice | E-FWD",
         efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if E-FWD, otherwise ""`,
         bookingType: `One of [${BOOKING_TYPES.join(", ")}]`,
-        bookingDetails: "Clear 2-3 sentence production brief describing the client/subject, series, and shoot",
-        deliverables: "Expected video/social deliverables if mentioned, otherwise ''",
+        bookingDetails:
+          "Clear 2-3 sentence production brief describing the client/subject, series, and shoot",
+        deliverables:
+          "Expected video/social deliverables if mentioned, otherwise ''",
         date: `YYYY-MM-DD start date (relative to ${todayIso})`,
         endDate: `YYYY-MM-DD end date (same as date for single-day shoots)`,
         startTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         endTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         locationMode: "Physical Location | Online Only",
-        locationAddress: "Full venue/building and city (e.g. '3T Base, Aberdeen'), or '' if online",
+        locationAddress:
+          "Full venue/building and city (e.g. '3T Base, Aberdeen'), or '' if online",
         photographerRequired: false,
         notes: "Any extra logistical notes",
         missingInfo: ["Short reminders for any key fields still missing"],
       }),
       `Allowed classifications: ${CLASSIFICATIONS.join(", ")}.`,
       `Allowed brands: ${BRANDS.join(", ")}. If any E-FWD format (such as BIG STEP FWD, FWD THINKING, LINKEDIN CINEMATIC SHOWCASE, FWD BUSINESS FILM) is mentioned, set brand to 'E-FWD' and efwdFormat to that exact uppercase format.`,
-    ].join("\n");
+    ].join("
+");
 
     const aiResponse = await ai.run(model, {
       messages: [

@@ -19,19 +19,28 @@ import type { ConflictItem } from "@/lib/conflicts";
 import { LocationSearch } from "./location-search";
 import { BookingSuccess } from "./booking-success";
 
-// Complete 24-hour clock in 15-minute increments (00:00 to 23:45)
 const TIME_SLOTS: string[] = Array.from({ length: 24 * 4 }, (_, idx) => {
   const hours = String(Math.floor(idx / 4)).padStart(2, "0");
   const minutes = String((idx % 4) * 15).padStart(2, "0");
   return `${hours}:${minutes}`;
 });
 
+function getUkLocalIsoDate(daysAhead = 0): string {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(target);
+}
+
 export function BookingForm() {
   const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Workers AI Natural-Language Booking Creator state
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -39,11 +48,8 @@ export function BookingForm() {
   const [aiAppliedSummary, setAiAppliedSummary] = useState<string | null>(null);
   const [pendingAddress, setPendingAddress] = useState<string | null>(null);
 
-  // Schedule & Photographer Conflict state
   const [scheduleOverlaps, setScheduleOverlaps] = useState<ConflictItem[]>([]);
   const [photographerConflicts, setPhotographerConflicts] = useState<ConflictItem[]>([]);
-
-  const getTodayISO = () => new Date().toISOString().split("T")[0];
 
   const {
     register,
@@ -61,8 +67,8 @@ export function BookingForm() {
       efwdFormat: "",
       bookingType: "Record and Edit",
       deliverables: "",
-      date: getTodayISO(),
-      endDate: getTodayISO(),
+      date: getUkLocalIsoDate(0),
+      endDate: getUkLocalIsoDate(0),
       startTime: "09:00",
       endTime: "17:00",
       locationMode: "Online Only",
@@ -84,7 +90,6 @@ export function BookingForm() {
   const endTimeValue = watch("endTime");
   const photographerRequiredValue = watch("photographerRequired");
 
-  // Ensure locationAddress is applied once Physical Location mounts <LocationSearch>
   useEffect(() => {
     if (selectedLocationMode === "Physical Location" && pendingAddress) {
       setValue("locationAddress", pendingAddress, {
@@ -95,7 +100,6 @@ export function BookingForm() {
     }
   }, [selectedLocationMode, pendingAddress, setValue]);
 
-  // Live check for schedule & photographer overlaps
   useEffect(() => {
     if (!startDateValue) {
       setScheduleOverlaps([]);
@@ -162,7 +166,7 @@ export function BookingForm() {
         setAiBusy(false);
 
         if (!res.ok) {
-          setAiError(data.error || "Unable to generate booking from prompt.");
+          setAiError(data.error || "Unable to draft booking from brief.");
           return;
         }
 
@@ -184,7 +188,11 @@ export function BookingForm() {
           });
           populatedParts.push(r.brand);
 
-          if (r.brand === "E-FWD" && typeof r.efwdFormat === "string" && r.efwdFormat.trim()) {
+          if (
+            r.brand === "E-FWD" &&
+            typeof r.efwdFormat === "string" &&
+            r.efwdFormat.trim()
+          ) {
             const matchedFmt = EFWD_FORMATS.find(
               (f) => f.toLowerCase() === r.efwdFormat.trim().toLowerCase()
             );
@@ -320,12 +328,12 @@ export function BookingForm() {
 
         setAiAppliedSummary(
           populatedParts.length > 0
-            ? `Populated: ${populatedParts.join(" • ")} — review details below and click Submit Booking Request.`
-            : "Booking fields populated — review details below and click Submit Booking Request."
+            ? `Draft populated (${populatedParts.join(" · ")}) — review below and submit.`
+            : "Draft populated — review the fields below and submit."
         );
       } catch {
         setAiBusy(false);
-        setAiError("Network error while contacting Workers AI.");
+        setAiError("Network error while drafting booking from brief.");
       }
     },
     [setValue]
@@ -353,9 +361,7 @@ export function BookingForm() {
   }, [setValue, runAiBookingParser]);
 
   const setRelativeDate = (daysAhead: number) => {
-    const target = new Date();
-    target.setDate(target.getDate() + daysAhead);
-    const iso = target.toISOString().split("T")[0];
+    const iso = getUkLocalIsoDate(daysAhead);
     setValue("date", iso, { shouldValidate: true });
     if (!endDateValue || endDateValue < iso) {
       setValue("endDate", iso, { shouldValidate: true });
@@ -426,88 +432,65 @@ export function BookingForm() {
   return (
     <form className={styles.formWrapper} onSubmit={handleSubmit(onSubmit)} noValidate>
       <div className={styles.header}>
-        <h1 className={styles.title}>Energy Video Booking Form</h1>
+        <span className={styles.kicker}>Energy Voice &amp; E-FWD Production Desk</span>
+        <h1 className={styles.title}>New Video &amp; Event Booking</h1>
         <p className={styles.subtitle}>
-          Describe your shoot in plain English below to auto-fill the form, or complete the sections manually.
+          Auto-fill from an email or shoot summary below, or complete the desk sections directly.
         </p>
       </div>
 
-      {/* Natural Language Booking Creator */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>✨ Create Booking with AI</h2>
-          <div className={styles.cardDescription}>
-            Describe what you need in plain English (brand, series, date, times, venue, deliverables, or photographer)
-          </div>
+      {/* Quick Brief Intake Strip */}
+      <section className={styles.intakeBar}>
+        <div className={styles.intakeHeader}>
+          <h2 className={styles.intakeTitle}>Auto-Fill from Brief</h2>
+          <span className={styles.aiBadge}>Workers AI Intake</span>
         </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="ai-booking-prompt" className={styles.label}>
-              Describe Your Booking Request
-            </label>
-            <textarea
-              id="ai-booking-prompt"
-              rows={3}
-              value={aiPrompt}
-              onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder='e.g. "New Big Step FWD on December 15 with OSSO, no photographer needed, at 3T base in Aberdeen"'
-              className={styles.textarea}
-            />
+
+        <div className={styles.fieldGroup}>
+          <label htmlFor="ai-booking-prompt" className={styles.label}>
+            Paste Shoot Summary, Email Snippet, or Plain-English Request
+          </label>
+          <textarea
+            id="ai-booking-prompt"
+            rows={2}
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            placeholder='e.g. "New Big Step FWD on December 15 with OSSO, no photographer needed, at 3T base in Aberdeen"'
+            className={styles.textarea}
+          />
+        </div>
+
+        {aiError && (
+          <div role="alert" className="desk-banner desk-banner-danger">
+            {aiError}
           </div>
+        )}
 
-          {aiError && (
-            <div role="alert" className={styles.errorBanner} style={{ marginBottom: "10px" }}>
-              {aiError}
-            </div>
-          )}
+        {aiAppliedSummary && (
+          <div role="status" className="desk-banner desk-banner-success" style={{ fontWeight: 600 }}>
+            {aiAppliedSummary}
+          </div>
+        )}
 
-          {aiAppliedSummary && (
-            <div
-              role="status"
-              style={{
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "var(--status-approved-bg)",
-                border: "1px solid var(--status-approved-border)",
-                color: "var(--status-approved-text)",
-                fontSize: "13px",
-                fontWeight: 600,
-                marginBottom: "10px",
-              }}
-            >
-              {aiAppliedSummary}
-            </div>
-          )}
+        {aiMissingInfo.length > 0 && (
+          <div className="desk-banner desk-banner-warning">
+            <strong>Verify Before Submitting:</strong>
+            <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+              {aiMissingInfo.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-          {aiMissingInfo.length > 0 && (
-            <div
-              style={{
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "#fef3c7",
-                border: "1px solid #f59e0b",
-                color: "#92400e",
-                fontSize: "12px",
-                marginBottom: "10px",
-              }}
-            >
-              <strong>Quick Checks Before Submitting:</strong>
-              <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
-                {aiMissingInfo.map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
+        <div>
           <button
             type="button"
             disabled={aiBusy || aiPrompt.trim().length < 6}
             onClick={() => runAiBookingParser(aiPrompt)}
             className={styles.buttonPrimary}
-            style={{ fontSize: "13px", padding: "8px 16px" }}
           >
-            {aiBusy ? "Generating Booking..." : "✨ Fill Form from Prompt"}
+            {aiBusy ? "Drafting Booking..." : "Populate Form Fields"}
           </button>
         </div>
       </section>
@@ -518,90 +501,37 @@ export function BookingForm() {
         </div>
       )}
 
-      {/* Classification */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Project Classification</h2>
-          <div className={styles.cardDescription}>Specify commercial sponsorship or editorial work</div>
+      {/* SECTION 1: Editorial / Commercial Scope & Series */}
+      <section className={styles.deskSection}>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>1. Production Brief &amp; Series</h2>
+          <span className={styles.sectionDescription}>
+            Brand, commercial/editorial scope, format, and requester details
+          </span>
         </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-classification" className={styles.label}>
-              Scope <span className={styles.required} aria-hidden="true">*</span>
-            </label>
-            <select
-              id="field-classification"
-              aria-required="true"
-              aria-invalid={!!errors.classification}
-              {...register("classification")}
-              className={`${styles.select} ${errors.classification ? styles.inputError : ""}`}
-            >
-              {CLASSIFICATIONS.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            {errors.classification && (
-              <span role="alert" className={styles.errorMessage}>{errors.classification.message}</span>
-            )}
-          </div>
-        </div>
-      </section>
 
-      {/* Requester Information */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Requester Information</h2>
-          <div className={styles.cardDescription}>Contact identity for schedule confirmations</div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.grid2}>
+        <div className={styles.sectionBody}>
+          <div className={styles.grid3}>
             <div className={styles.fieldGroup}>
-              <label htmlFor="field-requesterName" className={styles.label}>
-                Requester Name <span className={styles.required} aria-hidden="true">*</span>
+              <label htmlFor="field-classification" className={styles.label}>
+                Scope <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <input
-                id="field-requesterName"
-                type="text"
-                placeholder="Full Name"
+              <select
+                id="field-classification"
                 aria-required="true"
-                aria-invalid={!!errors.requesterName}
-                {...register("requesterName")}
-                className={`${styles.input} ${errors.requesterName ? styles.inputError : ""}`}
-              />
-              {errors.requesterName && (
-                <span role="alert" className={styles.errorMessage}>{errors.requesterName.message}</span>
+                aria-invalid={!!errors.classification}
+                {...register("classification")}
+                className={`${styles.select} ${errors.classification ? styles.inputError : ""}`}
+              >
+                {CLASSIFICATIONS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              {errors.classification && (
+                <span role="alert" className={styles.errorMessage}>{errors.classification.message}</span>
               )}
             </div>
 
-            <div className={styles.fieldGroup}>
-              <label htmlFor="field-requesterEmail" className={styles.label}>
-                Requester Email <span className={styles.required} aria-hidden="true">*</span>
-              </label>
-              <input
-                id="field-requesterEmail"
-                type="email"
-                placeholder="name@dcthomson.co.uk"
-                aria-required="true"
-                aria-invalid={!!errors.requesterEmail}
-                {...register("requesterEmail")}
-                className={`${styles.input} ${errors.requesterEmail ? styles.inputError : ""}`}
-              />
-              {errors.requesterEmail && (
-                <span role="alert" className={styles.errorMessage}>{errors.requesterEmail.message}</span>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Booking Information */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Booking Information</h2>
-          <div className={styles.cardDescription}>Publication brand and production scope</div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
               <label htmlFor="field-brand" className={styles.label}>
                 Brand <span className={styles.required} aria-hidden="true">*</span>
@@ -624,7 +554,9 @@ export function BookingForm() {
                   <option key={brand} value={brand}>{brand}</option>
                 ))}
               </select>
-              {errors.brand && <span role="alert" className={styles.errorMessage}>{errors.brand.message}</span>}
+              {errors.brand && (
+                <span role="alert" className={styles.errorMessage}>{errors.brand.message}</span>
+              )}
             </div>
 
             <div className={styles.fieldGroup}>
@@ -675,7 +607,7 @@ export function BookingForm() {
 
           <div className={styles.fieldGroup}>
             <label htmlFor="field-bookingDetails" className={styles.label}>
-              Booking Details <span className={styles.required} aria-hidden="true">*</span>
+              Booking Details &amp; Editorial Brief <span className={styles.required} aria-hidden="true">*</span>
             </label>
             <textarea
               id="field-bookingDetails"
@@ -690,71 +622,84 @@ export function BookingForm() {
               <span role="alert" className={styles.errorMessage}>{errors.bookingDetails.message}</span>
             )}
           </div>
-        </div>
-      </section>
 
-      {/* Deliverables Section */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Deliverables</h2>
-          <div className={styles.cardDescription}>
-            List expected video edits, aspect ratios, social cutdowns, audio files, or stills (Optional)
-          </div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-deliverables" className={styles.label}>
-              Expected Deliverables (Optional)
-            </label>
-            <textarea
-              id="field-deliverables"
-              rows={3}
-              aria-invalid={!!errors.deliverables}
-              placeholder="e.g. 1x 3-min main interview cut (16:9), 3x 30s social reels (9:16), full podcast audio + video master..."
-              {...register("deliverables")}
-              className={`${styles.textarea} ${errors.deliverables ? styles.inputError : ""}`}
-            />
-            {errors.deliverables && (
-              <span role="alert" className={styles.errorMessage}>{errors.deliverables.message}</span>
-            )}
-          </div>
-        </div>
-      </section>
+          <hr className={styles.divider} />
 
-      {/* Schedule (Multi-Day Support & Full 24-Hour Clock) */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Schedule</h2>
-          <div className={styles.cardDescription}>
-            Select start and end dates (set identical dates for single-day shoots) and daily call times (24-hour clock)
-          </div>
-        </div>
-        <div className={styles.cardContent}>
           <div className={styles.grid2}>
             <div className={styles.fieldGroup}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <label htmlFor="field-requesterName" className={styles.label}>
+                Requester Name <span className={styles.required} aria-hidden="true">*</span>
+              </label>
+              <input
+                id="field-requesterName"
+                type="text"
+                placeholder="Full Name"
+                aria-required="true"
+                aria-invalid={!!errors.requesterName}
+                {...register("requesterName")}
+                className={`${styles.input} ${errors.requesterName ? styles.inputError : ""}`}
+              />
+              {errors.requesterName && (
+                <span role="alert" className={styles.errorMessage}>{errors.requesterName.message}</span>
+              )}
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label htmlFor="field-requesterEmail" className={styles.label}>
+                Requester Email <span className={styles.required} aria-hidden="true">*</span>
+              </label>
+              <input
+                id="field-requesterEmail"
+                type="email"
+                placeholder="name@dcthomson.co.uk"
+                aria-required="true"
+                aria-invalid={!!errors.requesterEmail}
+                {...register("requesterEmail")}
+                className={`${styles.input} ${errors.requesterEmail ? styles.inputError : ""}`}
+              />
+              {errors.requesterEmail && (
+                <span role="alert" className={styles.errorMessage}>{errors.requesterEmail.message}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: Schedule & Location */}
+      <section className={styles.deskSection}>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>2. Schedule &amp; Location</h2>
+          <span className={styles.sectionDescription}>
+            Single or multi-day dates, 24-hour call times, and shoot venue
+          </span>
+        </div>
+
+        <div className={styles.sectionBody}>
+          <div className={styles.grid2}>
+            <div className={styles.fieldGroup}>
+              <div className={styles.labelRow}>
                 <label htmlFor="field-startDate" className={styles.label}>
                   Start Date <span className={styles.required} aria-hidden="true">*</span>
                 </label>
-                <div style={{ display: "flex", gap: "4px" }}>
+                <div className={styles.quickDateGroup}>
                   <button
                     type="button"
                     onClick={() => setRelativeDate(0)}
-                    style={{ fontSize: "11px", border: "none", background: "var(--color-primary-light)", color: "var(--color-primary)", padding: "2px 6px", borderRadius: "3px", cursor: "pointer" }}
+                    className={styles.quickDateBtn}
                   >
                     Today
                   </button>
                   <button
                     type="button"
                     onClick={() => setRelativeDate(1)}
-                    style={{ fontSize: "11px", border: "none", background: "var(--color-primary-light)", color: "var(--color-primary)", padding: "2px 6px", borderRadius: "3px", cursor: "pointer" }}
+                    className={styles.quickDateBtn}
                   >
                     Tmrw
                   </button>
                   <button
                     type="button"
                     onClick={() => setRelativeDate(7)}
-                    style={{ fontSize: "11px", border: "none", background: "var(--color-primary-light)", color: "var(--color-primary)", padding: "2px 6px", borderRadius: "3px", cursor: "pointer" }}
+                    className={styles.quickDateBtn}
                   >
                     +1 Wk
                   </button>
@@ -767,9 +712,11 @@ export function BookingForm() {
                 aria-invalid={!!errors.date}
                 {...register("date")}
                 onChange={handleStartDateChange}
-                className={`${styles.input} ${errors.date ? styles.inputError : ""}`}
+                className={`${styles.input} tabular-nums ${errors.date ? styles.inputError : ""}`}
               />
-              {errors.date && <span role="alert" className={styles.errorMessage}>{errors.date.message}</span>}
+              {errors.date && (
+                <span role="alert" className={styles.errorMessage}>{errors.date.message}</span>
+              )}
             </div>
 
             <div className={styles.fieldGroup}>
@@ -783,9 +730,11 @@ export function BookingForm() {
                 aria-required="true"
                 aria-invalid={!!errors.endDate}
                 {...register("endDate")}
-                className={`${styles.input} ${errors.endDate ? styles.inputError : ""}`}
+                className={`${styles.input} tabular-nums ${errors.endDate ? styles.inputError : ""}`}
               />
-              {errors.endDate && <span role="alert" className={styles.errorMessage}>{errors.endDate.message}</span>}
+              {errors.endDate && (
+                <span role="alert" className={styles.errorMessage}>{errors.endDate.message}</span>
+              )}
             </div>
           </div>
 
@@ -804,7 +753,7 @@ export function BookingForm() {
                 aria-required="true"
                 aria-invalid={!!errors.startTime}
                 {...register("startTime")}
-                className={`${styles.input} ${errors.startTime ? styles.inputError : ""}`}
+                className={`${styles.input} tabular-nums ${errors.startTime ? styles.inputError : ""}`}
               />
               {errors.startTime && (
                 <span role="alert" className={styles.errorMessage}>{errors.startTime.message}</span>
@@ -825,7 +774,7 @@ export function BookingForm() {
                 aria-required="true"
                 aria-invalid={!!errors.endTime}
                 {...register("endTime")}
-                className={`${styles.input} ${errors.endTime ? styles.inputError : ""}`}
+                className={`${styles.input} tabular-nums ${errors.endTime ? styles.inputError : ""}`}
               />
               {errors.endTime && (
                 <span role="alert" className={styles.errorMessage}>{errors.endTime.message}</span>
@@ -840,18 +789,7 @@ export function BookingForm() {
           </datalist>
 
           {scheduleOverlaps.length > 0 && (
-            <div
-              role="status"
-              style={{
-                marginTop: "12px",
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "#fef3c7",
-                border: "1px solid #f59e0b",
-                color: "#92400e",
-                fontSize: "12px",
-              }}
-            >
+            <div role="status" className="desk-banner desk-banner-warning">
               <strong>
                 Schedule Overlap Notice ({scheduleOverlaps.length} existing{" "}
                 {scheduleOverlaps.length === 1 ? "booking" : "bookings"} during this window):
@@ -867,19 +805,12 @@ export function BookingForm() {
               </ul>
             </div>
           )}
-        </div>
-      </section>
 
-      {/* Location */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Location</h2>
-          <div className={styles.cardDescription}>Remote session or physical shoot venue</div>
-        </div>
-        <div className={styles.cardContent}>
+          <hr className={styles.divider} />
+
           <div className={styles.fieldGroup}>
             <label htmlFor="field-locationMode" className={styles.label}>
-              Arrangement <span className={styles.required} aria-hidden="true">*</span>
+              Location Arrangement <span className={styles.required} aria-hidden="true">*</span>
             </label>
             <select
               id="field-locationMode"
@@ -903,7 +834,6 @@ export function BookingForm() {
                 control={control}
                 render={({ field }) => (
                   <LocationSearch
-                    key={field.value || "empty-location"}
                     initialAddress={field.value}
                     onSelectLocation={({ address, lat, lon }) => {
                       setValue("locationAddress", address, { shouldValidate: true });
@@ -922,13 +852,16 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* Resources */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Resources</h2>
-          <div className={styles.cardDescription}>Photography crew allocation</div>
+      {/* SECTION 3: Crew, Deliverables & Logistics */}
+      <section className={styles.deskSection}>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>3. Crew &amp; Deliverables</h2>
+          <span className={styles.sectionDescription}>
+            Stills photography coverage, expected video deliverables, and access notes
+          </span>
         </div>
-        <div className={styles.cardContent}>
+
+        <div className={styles.sectionBody}>
           <label htmlFor="field-photographerRequired" className={styles.checkboxContainer}>
             <input
               id="field-photographerRequired"
@@ -937,98 +870,111 @@ export function BookingForm() {
               {...register("photographerRequired")}
             />
             <div>
-              <div className={styles.checkboxLabel}>Photographer Required</div>
-              <div className={styles.checkboxHelp}>Request dedicated stills photographer alongside video production</div>
+              <div className={styles.checkboxLabel}>Photographer Required (Eve Conroy)</div>
+              <div className={styles.checkboxHelp}>
+                Request dedicated stills photographer alongside video production
+              </div>
             </div>
           </label>
 
           {photographerConflicts.length > 0 && (
-            <div
-              role="alert"
-              style={{
-                marginTop: "10px",
-                padding: "10px 12px",
-                borderRadius: "6px",
-                backgroundColor: "var(--status-rejected-bg)",
-                border: "1px solid var(--status-rejected-border)",
-                color: "var(--status-rejected-text)",
-                fontSize: "12px",
-                fontWeight: 600,
-              }}
-            >
+            <div role="alert" className="desk-banner desk-banner-danger" style={{ fontWeight: 600 }}>
               Photographer Conflict: Eve Conroy is already requested on{" "}
               {photographerConflicts
-                .map((c) => `${c.reference} (${formatDisplayDate(c.date)}, ${c.timeRange})`)
+                .map(
+                  (c) =>
+                    `${c.reference} [${c.status}] (${formatDisplayDate(c.date)}, ${c.timeRange})`
+                )
                 .join("; ")}
               .
             </div>
           )}
+
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-deliverables" className={styles.label}>
+              Expected Deliverables (Optional)
+            </label>
+            <textarea
+              id="field-deliverables"
+              rows={2}
+              aria-invalid={!!errors.deliverables}
+              placeholder="e.g. 1x 3-min main interview cut (16:9), 3x 30s social reels (9:16), full podcast audio + video master..."
+              {...register("deliverables")}
+              className={`${styles.textarea} ${errors.deliverables ? styles.inputError : ""}`}
+            />
+            {errors.deliverables && (
+              <span role="alert" className={styles.errorMessage}>{errors.deliverables.message}</span>
+            )}
+          </div>
+
+          <div className={styles.fieldGroup}>
+            <label htmlFor="field-notes" className={styles.label}>
+              Logistical &amp; Access Notes (Optional)
+            </label>
+            <textarea
+              id="field-notes"
+              rows={2}
+              placeholder="Speaker names, call-in URLs, security access requirements, or equipment constraints..."
+              {...register("notes")}
+              className={styles.textarea}
+            />
+          </div>
         </div>
       </section>
 
-      {/* Staff Master Excel File (Optional SharePoint Link) */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Staff Master Excel File</h2>
-          <div className={styles.cardDescription}>
-            Optional SharePoint link to the staff master spreadsheet or call sheet for this production
-          </div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-staffMasterUrl" className={styles.label}>
-              Staff Master SharePoint Link (Optional)
-            </label>
-            <input
-              id="field-staffMasterUrl"
-              type="url"
-              placeholder="https://dcthomson.sharepoint.com/..."
-              aria-invalid={!!errors.staffMasterUrl}
-              {...register("staffMasterUrl")}
-              className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
-            />
-            {errors.staffMasterUrl && (
-              <span role="alert" className={styles.errorMessage}>{errors.staffMasterUrl.message}</span>
-            )}
-          </div>
-        </div>
-      </section>
+      {/* SECTION 4: Optional Links & Pre-Production Transcripts */}
+      <details className={styles.optionalDetails}>
+        <summary className={styles.optionalSummary}>
+          <span>4. Reference Links &amp; Meeting Transcripts</span>
+          <span className={styles.optionalHint}>Optional — SharePoint, Teams recap, or call notes</span>
+        </summary>
 
-      {/* Meeting Notes & Transcripts Section */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Meeting Notes &amp; Transcripts</h2>
-          <div className={styles.cardDescription}>
-            Link a Teams/SharePoint transcript or paste pre-production meeting notes directly (Optional)
-          </div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-meetingTranscriptUrl" className={styles.label}>
-              Meeting Transcript Link (Optional)
-            </label>
-            <input
-              id="field-meetingTranscriptUrl"
-              type="url"
-              placeholder="https://dcthomson.sharepoint.com/... or Teams recap URL"
-              aria-invalid={!!errors.meetingTranscriptUrl}
-              {...register("meetingTranscriptUrl")}
-              className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
-            />
-            {errors.meetingTranscriptUrl && (
-              <span role="alert" className={styles.errorMessage}>{errors.meetingTranscriptUrl.message}</span>
-            )}
+        <div className={styles.sectionBody}>
+          <div className={styles.grid2}>
+            <div className={styles.fieldGroup}>
+              <label htmlFor="field-staffMasterUrl" className={styles.label}>
+                Staff Master SharePoint Link
+              </label>
+              <input
+                id="field-staffMasterUrl"
+                type="url"
+                placeholder="https://dcthomson.sharepoint.com/..."
+                aria-invalid={!!errors.staffMasterUrl}
+                {...register("staffMasterUrl")}
+                className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
+              />
+              {errors.staffMasterUrl && (
+                <span role="alert" className={styles.errorMessage}>{errors.staffMasterUrl.message}</span>
+              )}
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label htmlFor="field-meetingTranscriptUrl" className={styles.label}>
+                Meeting Transcript / Teams Recap Link
+              </label>
+              <input
+                id="field-meetingTranscriptUrl"
+                type="url"
+                placeholder="https://dcthomson.sharepoint.com/..."
+                aria-invalid={!!errors.meetingTranscriptUrl}
+                {...register("meetingTranscriptUrl")}
+                className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
+              />
+              {errors.meetingTranscriptUrl && (
+                <span role="alert" className={styles.errorMessage}>{errors.meetingTranscriptUrl.message}</span>
+              )}
+            </div>
           </div>
 
           <div className={styles.fieldGroup}>
             <label htmlFor="field-meetingNotes" className={styles.label}>
-              Pasted Meeting Notes / Transcript (Optional)
+              Pasted Meeting Notes / Transcript Excerpts
             </label>
             <textarea
               id="field-meetingNotes"
-              rows={4}
+              rows={3}
               aria-invalid={!!errors.meetingNotes}
-              placeholder="Paste Teams meeting summary, transcript excerpts, or key decisions from planning calls..."
+              placeholder="Paste Teams meeting summary or key decisions from planning calls..."
               {...register("meetingNotes")}
               className={`${styles.textarea} ${errors.meetingNotes ? styles.inputError : ""}`}
             />
@@ -1037,27 +983,7 @@ export function BookingForm() {
             )}
           </div>
         </div>
-      </section>
-
-      {/* Notes */}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Notes</h2>
-          <div className={styles.cardDescription}>Logistical details or external guest links</div>
-        </div>
-        <div className={styles.cardContent}>
-          <div className={styles.fieldGroup}>
-            <label htmlFor="field-notes" className={styles.label}>Additional Notes (Optional)</label>
-            <textarea
-              id="field-notes"
-              rows={3}
-              placeholder="Add speaker names, call-in URLs, security access requirements, or equipment constraints..."
-              {...register("notes")}
-              className={styles.textarea}
-            />
-          </div>
-        </div>
-      </section>
+      </details>
 
       {/* Submission Actions */}
       <div className={styles.actions}>

@@ -23,6 +23,41 @@ interface SessionUser {
   role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
+function IconCheck() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconX() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function IconEdit() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+    </svg>
+  );
+}
+
+function IconPause() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6" y="4" width="4" height="16" />
+      <rect x="14" y="4" width="4" height="16" />
+    </svg>
+  );
+}
+
 export default function BookingDetailPage() {
   const params = useParams<{ reference: string }>();
   const referenceParam = params?.reference
@@ -48,7 +83,6 @@ export default function BookingDetailPage() {
   const [meetingTranscriptUrl, setMeetingTranscriptUrl] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
 
-  // Crew & Schedule Conflict tracking
   const [crewConflictsByUserId, setCrewConflictsByUserId] = useState<
     Record<string, ConflictItem[]>
   >({});
@@ -130,7 +164,6 @@ export default function BookingDetailPage() {
     };
   }, [referenceParam]);
 
-  // Fetch crew & photographer conflicts for this booking's date/time window
   useEffect(() => {
     if (!booking?.date) return;
     let active = true;
@@ -426,7 +459,7 @@ export default function BookingDetailPage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: "920px", margin: "32px auto", padding: "0 16px" }}>
+      <div style={{ maxWidth: "960px", margin: "32px auto", padding: "0 16px" }}>
         <p style={{ fontSize: "14px", color: "var(--color-text-subtle)" }}>
           Loading booking record...
         </p>
@@ -436,20 +469,8 @@ export default function BookingDetailPage() {
 
   if (error && !booking) {
     return (
-      <div style={{ maxWidth: "920px", margin: "32px auto", padding: "0 16px" }}>
-        <div
-          role="alert"
-          style={{
-            padding: "16px",
-            borderRadius: "6px",
-            backgroundColor: "var(--status-rejected-bg)",
-            border: "1px solid var(--status-rejected-border)",
-            color: "var(--status-rejected-text)",
-            fontSize: "14px",
-            fontWeight: 600,
-            marginBottom: "16px",
-          }}
-        >
+      <div style={{ maxWidth: "960px", margin: "32px auto", padding: "0 16px" }}>
+        <div role="alert" className="desk-banner desk-banner-danger" style={{ fontWeight: 600, marginBottom: "16px" }}>
           {error}
         </div>
         <a
@@ -457,8 +478,8 @@ export default function BookingDetailPage() {
           style={{
             display: "inline-block",
             padding: "8px 14px",
-            borderRadius: "4px",
-            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-sm)",
+            border: "1px solid var(--color-border-strong)",
             backgroundColor: "var(--color-bg-card)",
             color: "var(--color-text-main)",
             fontSize: "13px",
@@ -476,12 +497,14 @@ export default function BookingDetailPage() {
 
   const statusMeta = getStatusMeta(booking.status);
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
+  const isEfwd = booking.brand === "E-FWD";
   const postponedPreviewDate = formatDisplayDate(
     addSixMonthsIsoDate(booking.date)
   );
 
   return (
-    <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px" }}>
+    <div style={{ maxWidth: "960px", margin: "24px auto", padding: "0 16px 48px" }}>
+      {/* Top Desk Header */}
       <div
         style={{
           display: "flex",
@@ -489,6 +512,8 @@ export default function BookingDetailPage() {
           justifyContent: "space-between",
           alignItems: "center",
           gap: "12px",
+          paddingBottom: "14px",
+          borderBottom: `3px solid ${isEfwd ? "var(--color-efwd)" : "var(--color-primary)"}`,
           marginBottom: "18px",
         }}
       >
@@ -500,12 +525,35 @@ export default function BookingDetailPage() {
             gap: "10px",
           }}
         >
+          <span
+            style={{
+              padding: "3px 8px",
+              borderRadius: "var(--radius-sm)",
+              fontFamily: "var(--font-display)",
+              fontSize: "13px",
+              fontWeight: 700,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              backgroundColor: isEfwd
+                ? "var(--color-efwd-bg)"
+                : "var(--color-primary-light)",
+              border: `1px solid ${
+                isEfwd ? "var(--color-efwd-border)" : "var(--color-primary-border)"
+              }`,
+              color: isEfwd ? "var(--color-efwd)" : "var(--color-primary)",
+            }}
+          >
+            {booking.brand}
+          </span>
+
           <h1
             style={{
-              fontSize: "22px",
-              fontWeight: 700,
-              fontFamily: "monospace",
+              fontFamily: "var(--font-display)",
+              fontSize: "30px",
+              fontWeight: 800,
+              letterSpacing: "0.02em",
               margin: 0,
+              lineHeight: 1,
             }}
           >
             {booking.reference}
@@ -525,7 +573,6 @@ export default function BookingDetailPage() {
               color: statusMeta.textVar,
             }}
           >
-            <span>{statusMeta.symbol}</span>
             <span>{statusMeta.label}</span>
           </span>
 
@@ -543,12 +590,12 @@ export default function BookingDetailPage() {
                 <span
                   style={{
                     fontSize: "11px",
-                    fontWeight: 600,
+                    fontWeight: 700,
                     color: "var(--color-text-subtle)",
                     backgroundColor: "var(--color-bg-card)",
                     border: "1px solid var(--color-border)",
-                    borderRadius: "4px",
-                    padding: "3px 7px",
+                    borderRadius: "var(--radius-sm)",
+                    padding: "3px 8px",
                   }}
                 >
                   {tierLabel}
@@ -561,18 +608,21 @@ export default function BookingDetailPage() {
                   disabled={actionBusy}
                   onClick={() => handleQuickDecision("Approved")}
                   style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
                     padding: "5px 12px",
-                    borderRadius: "4px",
+                    borderRadius: "var(--radius-sm)",
                     border: "1px solid var(--status-approved-border)",
                     backgroundColor: "var(--status-approved-bg)",
                     color: "var(--status-approved-text)",
                     fontSize: "12px",
                     fontWeight: 700,
                     cursor: actionBusy ? "not-allowed" : "pointer",
-                    whiteSpace: "nowrap",
                   }}
                 >
-                  ✓ Approve
+                  <IconCheck />
+                  <span>Approve</span>
                 </button>
               )}
 
@@ -582,18 +632,21 @@ export default function BookingDetailPage() {
                   disabled={actionBusy}
                   onClick={() => handleQuickDecision("Rejected")}
                   style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
                     padding: "5px 12px",
-                    borderRadius: "4px",
+                    borderRadius: "var(--radius-sm)",
                     border: "1px solid var(--status-rejected-border)",
                     backgroundColor: "var(--status-rejected-bg)",
                     color: "var(--status-rejected-text)",
                     fontSize: "12px",
                     fontWeight: 700,
                     cursor: actionBusy ? "not-allowed" : "pointer",
-                    whiteSpace: "nowrap",
                   }}
                 >
-                  ✕ Reject
+                  <IconX />
+                  <span>Reject</span>
                 </button>
               )}
             </div>
@@ -605,8 +658,8 @@ export default function BookingDetailPage() {
             href="/calendar"
             style={{
               padding: "8px 14px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--color-border-strong)",
               backgroundColor: "var(--color-bg-card)",
               color: "var(--color-text-main)",
               fontSize: "13px",
@@ -620,8 +673,8 @@ export default function BookingDetailPage() {
             href="/"
             style={{
               padding: "8px 14px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--color-border-strong)",
               backgroundColor: "var(--color-bg-card)",
               color: "var(--color-text-main)",
               fontSize: "13px",
@@ -635,46 +688,23 @@ export default function BookingDetailPage() {
       </div>
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "12px",
-            borderRadius: "6px",
-            backgroundColor: "var(--status-rejected-bg)",
-            border: "1px solid var(--status-rejected-border)",
-            color: "var(--status-rejected-text)",
-            fontSize: "13px",
-            fontWeight: 600,
-            marginBottom: "14px",
-          }}
-        >
+        <div role="alert" className="desk-banner desk-banner-danger" style={{ fontWeight: 600, marginBottom: "14px" }}>
           {error}
         </div>
       )}
 
       {successMsg && (
-        <div
-          role="status"
-          style={{
-            padding: "12px",
-            borderRadius: "6px",
-            backgroundColor: "var(--status-approved-bg)",
-            border: "1px solid var(--status-approved-border)",
-            color: "var(--status-approved-text)",
-            fontSize: "13px",
-            fontWeight: 600,
-            marginBottom: "14px",
-          }}
-        >
+        <div role="status" className="desk-banner desk-banner-success" style={{ fontWeight: 600, marginBottom: "14px" }}>
           {successMsg}
         </div>
       )}
 
+      {/* Booking Metadata Card */}
       <div
         style={{
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
-          borderRadius: "8px",
+          borderRadius: "var(--radius-md)",
           padding: "20px",
           marginBottom: "20px",
           boxShadow: "var(--shadow-card)",
@@ -690,7 +720,7 @@ export default function BookingDetailPage() {
           }}
         >
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Brand &amp; Classification
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -700,7 +730,7 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Booking Type
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -709,10 +739,10 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Schedule
             </div>
-            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+            <div className="tabular-nums" style={{ fontWeight: 700, marginTop: "2px" }}>
               {formatDisplayDate(booking.date)}
               {isMultiDay ? ` → ${formatDisplayDate(booking.endDate)}` : ""} (
               {booking.timeRange})
@@ -720,7 +750,7 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Location
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -731,7 +761,7 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Requester
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -740,7 +770,7 @@ export default function BookingDetailPage() {
           </div>
 
           <div>
-            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px" }}>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Photographer Required
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -750,24 +780,12 @@ export default function BookingDetailPage() {
         </div>
 
         {photographerConflicts.length > 0 && (
-          <div
-            role="alert"
-            style={{
-              padding: "10px 12px",
-              borderRadius: "6px",
-              backgroundColor: "#fef3c7",
-              border: "1px solid #f59e0b",
-              color: "#92400e",
-              fontSize: "12px",
-              fontWeight: 600,
-              marginBottom: "12px",
-            }}
-          >
+          <div role="alert" className="desk-banner desk-banner-warning" style={{ fontWeight: 600, marginBottom: "12px" }}>
             Photographer Overlap Warning: Eve Conroy is also requested on{" "}
             {photographerConflicts
               .map(
                 (c) =>
-                  `${c.reference} (${formatDisplayDate(c.date)}, ${c.timeRange})`
+                  `${c.reference} [${c.status}] (${formatDisplayDate(c.date)}, ${c.timeRange})`
               )
               .join("; ")}
             .
@@ -776,11 +794,11 @@ export default function BookingDetailPage() {
 
         <div
           style={{
-            padding: "12px",
-            borderRadius: "6px",
+            padding: "14px",
+            borderRadius: "var(--radius-sm)",
             backgroundColor: "var(--color-bg-canvas)",
             border: "1px solid var(--color-border)",
-            fontSize: "13px",
+            fontSize: "14px",
             marginBottom: booking.notes ? "12px" : 0,
           }}
         >
@@ -788,13 +806,14 @@ export default function BookingDetailPage() {
             style={{
               fontSize: "11px",
               fontWeight: 700,
+              textTransform: "uppercase",
               color: "var(--color-text-subtle)",
               marginBottom: "4px",
             }}
           >
             Booking Brief &amp; Details
           </div>
-          <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+          <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
             {booking.bookingDetails}
           </div>
         </div>
@@ -802,8 +821,8 @@ export default function BookingDetailPage() {
         {booking.notes && (
           <div
             style={{
-              padding: "10px 12px",
-              borderRadius: "6px",
+              padding: "10px 14px",
+              borderRadius: "var(--radius-sm)",
               backgroundColor: "var(--color-bg-canvas)",
               border: "1px solid var(--color-border)",
               fontSize: "12px",
@@ -816,18 +835,19 @@ export default function BookingDetailPage() {
         )}
       </div>
 
+      {/* Requester & Staff Lifecycle Controls */}
       {canManageBooking && (
         <div
           style={{
             backgroundColor: "var(--color-bg-card)",
             border: "1px solid var(--color-border)",
-            borderRadius: "8px",
+            borderRadius: "var(--radius-md)",
             padding: "20px",
             marginBottom: "20px",
             boxShadow: "var(--shadow-card)",
           }}
         >
-          <h2 style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 6px" }}>
+          <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: "0 0 4px" }}>
             Manage Booking Request
           </h2>
           <p
@@ -854,9 +874,12 @@ export default function BookingDetailPage() {
               type="button"
               onClick={() => setShowAmendForm((prev) => !prev)}
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
                 padding: "8px 14px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-border-strong)",
                 backgroundColor: "var(--color-bg-canvas)",
                 color: "var(--color-text-main)",
                 fontSize: "13px",
@@ -864,7 +887,8 @@ export default function BookingDetailPage() {
                 cursor: "pointer",
               }}
             >
-              {showAmendForm ? "Close Amend Form" : "✎ Amend Booking"}
+              <IconEdit />
+              <span>{showAmendForm ? "Close Amend Form" : "Amend Booking"}</span>
             </button>
 
             <input
@@ -876,9 +900,9 @@ export default function BookingDetailPage() {
                 flex: "1 1 220px",
                 minWidth: 0,
                 padding: "8px 10px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-bg-canvas)",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-border-strong)",
+                backgroundColor: "#ffffff",
                 color: "var(--color-text-main)",
                 fontSize: "13px",
               }}
@@ -889,17 +913,21 @@ export default function BookingDetailPage() {
               disabled={actionBusy}
               onClick={() => handleRequesterAction("postpone")}
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
                 padding: "8px 14px",
-                borderRadius: "4px",
-                border: "1px solid #d8b4fe",
-                backgroundColor: "#f3e8ff",
-                color: "#6b21a8",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--status-postponed-border)",
+                backgroundColor: "var(--status-postponed-bg)",
+                color: "var(--status-postponed-text)",
                 fontSize: "13px",
                 fontWeight: 700,
                 cursor: actionBusy ? "not-allowed" : "pointer",
               }}
             >
-              ⏸ Postpone (+6 Months)
+              <IconPause />
+              <span>Postpone (+6 Months)</span>
             </button>
 
             <button
@@ -907,8 +935,11 @@ export default function BookingDetailPage() {
               disabled={actionBusy || booking.status === "Rejected"}
               onClick={() => handleRequesterAction("cancel")}
               style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
                 padding: "8px 14px",
-                borderRadius: "4px",
+                borderRadius: "var(--radius-sm)",
                 border: "1px solid var(--status-rejected-border)",
                 backgroundColor: "var(--status-rejected-bg)",
                 color: "var(--status-rejected-text)",
@@ -920,7 +951,8 @@ export default function BookingDetailPage() {
                     : "pointer",
               }}
             >
-              ✕ Cancel Booking
+              <IconX />
+              <span>Cancel Booking</span>
             </button>
           </div>
 
@@ -943,15 +975,7 @@ export default function BookingDetailPage() {
                 }}
               >
                 <div>
-                  <label
-                    htmlFor="amend-date"
-                    style={{
-                      display: "block",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      marginBottom: "4px",
-                    }}
-                  >
+                  <label htmlFor="amend-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                     Start Date
                   </label>
                   <input
@@ -960,28 +984,12 @@ export default function BookingDetailPage() {
                     required
                     value={amendDate}
                     onChange={(e) => setAmendDate(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "7px 10px",
-                      borderRadius: "4px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-bg-canvas)",
-                      color: "var(--color-text-main)",
-                      fontSize: "13px",
-                    }}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="amend-end-date"
-                    style={{
-                      display: "block",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      marginBottom: "4px",
-                    }}
-                  >
+                  <label htmlFor="amend-end-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                     End Date
                   </label>
                   <input
@@ -989,28 +997,12 @@ export default function BookingDetailPage() {
                     type="date"
                     value={amendEndDate}
                     onChange={(e) => setAmendEndDate(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "7px 10px",
-                      borderRadius: "4px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-bg-canvas)",
-                      color: "var(--color-text-main)",
-                      fontSize: "13px",
-                    }}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="amend-time"
-                    style={{
-                      display: "block",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      marginBottom: "4px",
-                    }}
-                  >
+                  <label htmlFor="amend-time" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                     Time Range
                   </label>
                   <input
@@ -1019,15 +1011,7 @@ export default function BookingDetailPage() {
                     required
                     value={amendTimeRange}
                     onChange={(e) => setAmendTimeRange(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "7px 10px",
-                      borderRadius: "4px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-bg-canvas)",
-                      color: "var(--color-text-main)",
-                      fontSize: "13px",
-                    }}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   />
                 </div>
               </div>
@@ -1040,30 +1024,14 @@ export default function BookingDetailPage() {
                 }}
               >
                 <div>
-                  <label
-                    htmlFor="amend-loc-mode"
-                    style={{
-                      display: "block",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      marginBottom: "4px",
-                    }}
-                  >
+                  <label htmlFor="amend-loc-mode" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                     Location Mode
                   </label>
                   <select
                     id="amend-loc-mode"
                     value={amendLocationMode}
                     onChange={(e) => setAmendLocationMode(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "7px 10px",
-                      borderRadius: "4px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-bg-canvas)",
-                      color: "var(--color-text-main)",
-                      fontSize: "13px",
-                    }}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   >
                     <option value="Physical Location">Physical Location</option>
                     <option value="Online Only">Online Only</option>
@@ -1072,15 +1040,7 @@ export default function BookingDetailPage() {
 
                 {amendLocationMode !== "Online Only" && (
                   <div>
-                    <label
-                      htmlFor="amend-loc-address"
-                      style={{
-                        display: "block",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        marginBottom: "4px",
-                      }}
-                    >
+                    <label htmlFor="amend-loc-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                       Venue / Address
                     </label>
                     <input
@@ -1088,30 +1048,14 @@ export default function BookingDetailPage() {
                       type="text"
                       value={amendLocationAddress}
                       onChange={(e) => setAmendLocationAddress(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "7px 10px",
-                        borderRadius: "4px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--color-bg-canvas)",
-                        color: "var(--color-text-main)",
-                        fontSize: "13px",
-                      }}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                     />
                   </div>
                 )}
               </div>
 
               <div>
-                <label
-                  htmlFor="amend-details"
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="amend-details" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                   Amended Booking Brief &amp; Details
                 </label>
                 <textarea
@@ -1120,28 +1064,12 @@ export default function BookingDetailPage() {
                   required
                   value={amendDetails}
                   onChange={(e) => setAmendDetails(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "13px",
-                  }}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="amend-notes"
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="amend-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                   Amendment Notes
                 </label>
                 <input
@@ -1149,15 +1077,7 @@ export default function BookingDetailPage() {
                   type="text"
                   value={amendNotes}
                   onChange={(e) => setAmendNotes(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "7px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "13px",
-                  }}
+                  style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                 />
               </div>
 
@@ -1167,12 +1087,12 @@ export default function BookingDetailPage() {
                   disabled={actionBusy}
                   style={{
                     padding: "8px 16px",
-                    borderRadius: "4px",
+                    borderRadius: "var(--radius-sm)",
                     border: "none",
                     backgroundColor: "var(--color-primary)",
                     color: "#ffffff",
                     fontSize: "13px",
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: actionBusy ? "not-allowed" : "pointer",
                   }}
                 >
@@ -1184,12 +1104,13 @@ export default function BookingDetailPage() {
         </div>
       )}
 
+      {/* Production Review, Crew Assignment & Deliverable Links */}
       <form
         onSubmit={handleSaveChanges}
         style={{
           backgroundColor: "var(--color-bg-card)",
           border: "1px solid var(--color-border)",
-          borderRadius: "8px",
+          borderRadius: "var(--radius-md)",
           padding: "20px",
           boxShadow: "var(--shadow-card)",
           display: "flex",
@@ -1197,7 +1118,7 @@ export default function BookingDetailPage() {
           gap: "16px",
         }}
       >
-        <h2 style={{ fontSize: "17px", fontWeight: 700, margin: 0 }}>
+        <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>
           Production Review &amp; Deliverables
         </h2>
 
@@ -1211,32 +1132,14 @@ export default function BookingDetailPage() {
               }}
             >
               <div>
-                <label
-                  htmlFor="booking-status"
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="booking-status" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Booking Status
                 </label>
                 <select
                   id="booking-status"
                   value={statusInput}
-                  onChange={(e) =>
-                    setStatusInput(e.target.value as BookingStatus)
-                  }
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "14px",
-                  }}
+                  onChange={(e) => setStatusInput(e.target.value as BookingStatus)}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "14px" }}
                 >
                   <option value="Pending">Pending</option>
                   <option value="Approved">Approved</option>
@@ -1247,15 +1150,7 @@ export default function BookingDetailPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="admin-notes"
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="admin-notes" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Production Team Notes (sent on status change)
                 </label>
                 <input
@@ -1264,28 +1159,14 @@ export default function BookingDetailPage() {
                   value={adminNotesInput}
                   onChange={(e) => setAdminNotesInput(e.target.value)}
                   placeholder="Optional notes for requester / crew..."
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "14px",
-                  }}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "14px" }}
                 />
               </div>
             </div>
 
             {staffUsers.length > 0 && (
               <div>
-                <div
-                  style={{
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "6px",
-                  }}
-                >
+                <div style={{ fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>
                   Assigned Production Crew
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
@@ -1310,14 +1191,16 @@ export default function BookingDetailPage() {
                           alignItems: "center",
                           gap: "6px",
                           padding: "6px 10px",
-                          borderRadius: "4px",
+                          borderRadius: "var(--radius-sm)",
                           border: hasClash
-                            ? "1px solid #f59e0b"
-                            : "1px solid var(--color-border)",
+                            ? "1px solid var(--status-pending-border)"
+                            : "1px solid var(--color-border-strong)",
                           backgroundColor: hasClash
-                            ? "#fef3c7"
+                            ? "var(--status-pending-bg)"
                             : "var(--color-bg-canvas)",
-                          color: hasClash ? "#92400e" : "var(--color-text-main)",
+                          color: hasClash
+                            ? "var(--status-pending-text)"
+                            : "var(--color-text-main)",
                           fontSize: "13px",
                           cursor: "pointer",
                         }}
@@ -1326,6 +1209,7 @@ export default function BookingDetailPage() {
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleStaffMember(member.id)}
+                          style={{ accentColor: "var(--color-primary)" }}
                         />
                         <span>{member.name}</span>
                         {hasClash && (
@@ -1333,9 +1217,9 @@ export default function BookingDetailPage() {
                             style={{
                               fontSize: "11px",
                               fontWeight: 700,
-                              padding: "1px 5px",
+                              padding: "1px 6px",
                               borderRadius: "999px",
-                              backgroundColor: "#f59e0b",
+                              backgroundColor: "var(--status-pending-border)",
                               color: "#ffffff",
                             }}
                           >
@@ -1348,25 +1232,14 @@ export default function BookingDetailPage() {
                 </div>
 
                 {selectedCrewConflicts.length > 0 && (
-                  <div
-                    role="alert"
-                    style={{
-                      marginTop: "10px",
-                      padding: "10px 12px",
-                      borderRadius: "6px",
-                      backgroundColor: "#fef3c7",
-                      border: "1px solid #f59e0b",
-                      color: "#92400e",
-                      fontSize: "12px",
-                    }}
-                  >
+                  <div role="alert" className="desk-banner desk-banner-warning" style={{ marginTop: "10px" }}>
                     <strong>Crew Double-Booking Warning:</strong>
                     <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
                       {selectedCrewConflicts.map(({ memberName, conflict }, i) => (
                         <li key={`${memberName}-${conflict.reference}-${i}`}>
                           <strong>{memberName}</strong> is already assigned to{" "}
-                          <strong>{conflict.reference}</strong> ({conflict.brand} ·{" "}
-                          {conflict.bookingType}) on{" "}
+                          <strong>{conflict.reference}</strong> [{conflict.status}] (
+                          {conflict.brand} · {conflict.bookingType}) on{" "}
                           {formatDisplayDate(conflict.date)} ({conflict.timeRange},{" "}
                           {conflict.locationLabel})
                         </li>
@@ -1385,15 +1258,7 @@ export default function BookingDetailPage() {
               }}
             >
               <div>
-                <label
-                  htmlFor="frameio-url"
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Frame.io Review URL (sends alert email when added)
                 </label>
                 <input
@@ -1402,28 +1267,12 @@ export default function BookingDetailPage() {
                   placeholder="https://app.frame.io/..."
                   value={frameioUrl}
                   onChange={(e) => setFrameioUrl(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "13px",
-                  }}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="sharepoint-url"
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="sharepoint-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   SharePoint / Event Images URL (sends alert email when added)
                 </label>
                 <input
@@ -1432,28 +1281,12 @@ export default function BookingDetailPage() {
                   placeholder="https://..."
                   value={sharepointUrl}
                   onChange={(e) => setSharepointUrl(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "13px",
-                  }}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="staff-master-url"
-                  style={{
-                    display: "block",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    marginBottom: "4px",
-                  }}
-                >
+                <label htmlFor="staff-master-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Staff Master / Trello URL
                 </label>
                 <input
@@ -1462,15 +1295,7 @@ export default function BookingDetailPage() {
                   placeholder="https://..."
                   value={staffMasterUrl}
                   onChange={(e) => setStaffMasterUrl(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-bg-canvas)",
-                    color: "var(--color-text-main)",
-                    fontSize: "13px",
-                  }}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                 />
               </div>
             </div>
@@ -1478,15 +1303,7 @@ export default function BookingDetailPage() {
         )}
 
         <div>
-          <label
-            htmlFor="deliverables-input"
-            style={{
-              display: "block",
-              fontSize: "13px",
-              fontWeight: 600,
-              marginBottom: "4px",
-            }}
-          >
+          <label htmlFor="deliverables-input" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
             Expected / Completed Deliverables
           </label>
           <textarea
@@ -1495,15 +1312,7 @@ export default function BookingDetailPage() {
             value={deliverablesInput}
             onChange={(e) => setDeliverablesInput(e.target.value)}
             placeholder="List video edits, social cutdowns, thumbnails, or master files..."
-            style={{
-              width: "100%",
-              padding: "8px 10px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg-canvas)",
-              color: "var(--color-text-main)",
-              fontSize: "13px",
-            }}
+            style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
           />
         </div>
 
@@ -1515,15 +1324,7 @@ export default function BookingDetailPage() {
           }}
         >
           <div>
-            <label
-              htmlFor="meeting-transcript-url"
-              style={{
-                display: "block",
-                fontSize: "13px",
-                fontWeight: 600,
-                marginBottom: "4px",
-              }}
-            >
+            <label htmlFor="meeting-transcript-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
               Pre-Shoot / Review Meeting Transcript URL
             </label>
             <input
@@ -1532,28 +1333,12 @@ export default function BookingDetailPage() {
               placeholder="https://..."
               value={meetingTranscriptUrl}
               onChange={(e) => setMeetingTranscriptUrl(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "8px 10px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-bg-canvas)",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-              }}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
             />
           </div>
 
           <div>
-            <label
-              htmlFor="meeting-notes"
-              style={{
-                display: "block",
-                fontSize: "13px",
-                fontWeight: 600,
-                marginBottom: "4px",
-              }}
-            >
+            <label htmlFor="meeting-notes" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
               Post-Production / Review Notes
             </label>
             <textarea
@@ -1562,15 +1347,7 @@ export default function BookingDetailPage() {
               placeholder="Review feedback, cut timestamps, or sign-off notes..."
               value={meetingNotes}
               onChange={(e) => setMeetingNotes(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "8px 10px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-bg-canvas)",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-              }}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
             />
           </div>
         </div>
@@ -1581,13 +1358,13 @@ export default function BookingDetailPage() {
               type="submit"
               disabled={saving}
               style={{
-                padding: "10px 18px",
-                borderRadius: "4px",
+                padding: "10px 20px",
+                borderRadius: "var(--radius-sm)",
                 border: "none",
                 backgroundColor: "var(--color-primary)",
                 color: "#ffffff",
                 fontSize: "14px",
-                fontWeight: 600,
+                fontWeight: 700,
                 cursor: saving ? "not-allowed" : "pointer",
               }}
             >

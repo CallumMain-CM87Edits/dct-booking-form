@@ -5,6 +5,7 @@ export interface ConflictItem {
   brand: string;
   bookingType: string;
   status: string;
+  isApproved: boolean;
   date: string;
   endDate: string;
   timeRange: string;
@@ -62,7 +63,6 @@ function parseTimeRange(
     }
   }
 
-  // Default full working day window if times are missing/unparseable
   return { startMin: 0, endMin: 24 * 60 };
 }
 
@@ -107,7 +107,6 @@ export function detectBookingConflicts(params: {
   const crewConflictsByUserId: Record<string, ConflictItem[]> = {};
 
   for (const existing of params.allBookings) {
-    // Ignore cancelled/rejected or postponed bookings
     if (existing.status === "Rejected" || existing.status === "Postponed") {
       continue;
     }
@@ -124,11 +123,9 @@ export function detectBookingConflicts(params: {
     const existEnd = normalizeIsoDate(existing.endDate) || existStart;
     if (!existStart) continue;
 
-    // Date range overlap check
     const datesOverlap = reqStart <= existEnd && reqEnd >= existStart;
     if (!datesOverlap) continue;
 
-    // Time window overlap check
     const existWindow = parseTimeRange(existing.timeRange);
     const timesOverlap =
       reqWindow.startMin < existWindow.endMin &&
@@ -148,6 +145,7 @@ export function detectBookingConflicts(params: {
       brand: existing.brand,
       bookingType: existing.bookingType,
       status: existing.status,
+      isApproved: existing.status === "Approved",
       date: existStart,
       endDate: existEnd,
       timeRange: existing.timeRange || "TBC",
@@ -166,7 +164,6 @@ export function detectBookingConflicts(params: {
       photographerConflicts.push(item);
     }
 
-    // Track conflicts per assigned staff member across all overlapping bookings
     for (const member of existing.assignedStaff || []) {
       if (!crewConflictsByUserId[member.id]) {
         crewConflictsByUserId[member.id] = [];
@@ -174,6 +171,11 @@ export function detectBookingConflicts(params: {
       crewConflictsByUserId[member.id].push(item);
     }
   }
+
+  scheduleOverlaps.sort((a, b) => Number(b.isApproved) - Number(a.isApproved));
+  photographerConflicts.sort(
+    (a, b) => Number(b.isApproved) - Number(a.isApproved)
+  );
 
   const hasCrewConflictForSelected = Array.from(targetStaffIds).some(
     (id) => (crewConflictsByUserId[id] || []).length > 0

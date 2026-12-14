@@ -1,73 +1,150 @@
 .formWrapper {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 56px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .header {
-  margin-bottom: 8px;
+  border-bottom: 3px solid var(--color-primary);
+  padding-bottom: 14px;
+}
+
+.kicker {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  margin-bottom: 2px;
 }
 
 .title {
-  font-size: 24px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+  margin: 0;
   color: var(--color-text-main);
-  margin-bottom: 4px;
 }
 
 .subtitle {
-  font-size: 13px;
+  margin: 6px 0 0;
+  font-size: 14px;
   color: var(--color-text-subtle);
 }
 
-.card {
+/* Intake Brief Bar */
+.intakeBar {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.intakeHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.intakeTitle {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+  color: var(--color-text-main);
+}
+
+.aiBadge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+/* Desk Section Cards (Grouped logically to eliminate card soup) */
+.deskSection {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
-  overflow: visible;
+  overflow: hidden;
 }
 
-.cardHeader {
-  padding: 12px 16px;
+.sectionHeader {
+  padding: 14px 18px;
+  background-color: var(--color-bg-subtle);
   border-bottom: 1px solid var(--color-border);
-  background-color: rgba(21, 139, 145, 0.03);
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.cardTitle {
-  font-size: 14px;
-  font-weight: 600;
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
   color: var(--color-text-main);
 }
 
-.cardDescription {
+.sectionDescription {
   font-size: 12px;
   color: var(--color-text-subtle);
 }
 
-.cardContent {
-  padding: 16px;
+.sectionBody {
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
+.divider {
+  height: 1px;
+  background-color: var(--color-border);
+  border: none;
+  margin: 2px 0;
+}
+
 .grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .grid3 {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
-@media (max-width: 640px) {
-  .grid2, .grid3 {
+@media (max-width: 680px) {
+  .grid2,
+  .grid3 {
     grid-template-columns: 1fr;
   }
 }
@@ -75,7 +152,14 @@
 .fieldGroup {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+.labelRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
 .label {
@@ -85,55 +169,97 @@
 }
 
 .required {
-  color: var(--color-error);
+  color: var(--color-primary);
+  font-weight: 700;
 }
 
-.input, .select, .textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
+.quickDateGroup {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.quickDateBtn {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-card);
-  color: var(--color-text-main);
-  outline: none;
+  border: 1px solid var(--color-primary-border);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  cursor: pointer;
 }
 
-.input:focus, .select:focus, .textarea:focus {
-  border-color: var(--color-border-focused);
-  box-shadow: 0 0 0 1px var(--color-border-focused);
+.quickDateBtn:hover {
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  background-color: #ffffff;
+  color: var(--color-text-main);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(240, 76, 35, 0.16);
 }
 
 .inputError {
-  border-color: var(--color-error) !important;
+  border-color: var(--color-error);
 }
 
 .errorMessage {
   font-size: 12px;
+  font-weight: 600;
   color: var(--color-error);
-  font-weight: 500;
+}
+
+.errorBanner {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--status-rejected-bg);
+  border: 1px solid var(--status-rejected-border);
+  color: var(--status-rejected-text);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .checkboxContainer {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
+  padding: 11px 13px;
   border-radius: var(--radius-sm);
-  background-color: rgba(21, 139, 145, 0.02);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-canvas);
   cursor: pointer;
 }
 
 .checkbox {
+  margin-top: 3px;
   width: 16px;
   height: 16px;
-  margin-top: 2px;
   accent-color: var(--color-primary);
+  cursor: pointer;
 }
 
 .checkboxLabel {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--color-text-main);
 }
 
 .checkboxHelp {
@@ -141,55 +267,93 @@
   color: var(--color-text-subtle);
 }
 
+/* Collapsible Optional Drawer */
+.optionalDetails {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.optionalSummary {
+  list-style: none;
+  padding: 14px 18px;
+  background-color: var(--color-bg-subtle);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-text-main);
+}
+
+.optionalSummary::-webkit-details-marker {
+  display: none;
+}
+
+.optionalHint {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  color: var(--color-text-subtle);
+}
+
+/* Buttons */
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
 }
 
 .buttonPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 20px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
   color: #ffffff;
-  padding: 8px 24px;
-  border: none;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  transition: background-color 0.15s ease;
 }
 
-.buttonPrimary:hover {
+.buttonPrimary:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
 }
 
 .buttonPrimary:disabled {
-  background-color: var(--color-text-disabled);
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
 .buttonSecondary {
-  background-color: transparent;
-  color: var(--color-text-main);
-  border: 1px solid var(--color-border);
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
   border-radius: var(--radius-sm);
-  font-weight: 500;
+  border: 1px solid var(--color-border-strong);
+  background-color: #ffffff;
+  color: var(--color-text-main);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.buttonSecondary:hover {
-  background-color: var(--color-bg-canvas);
-}
-
-.errorBanner {
-  background-color: var(--color-error-bg);
-  color: var(--color-error);
-  padding: 12px 16px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-error);
-  font-size: 13px;
-  font-weight: 500;
+.buttonSecondary:hover:not(:disabled) {
+  background-color: var(--color-bg-subtle);
 }
