@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/auth";
+import { readJsonBody } from "@/lib/http-json";
 import {
   findBookingByRef,
   listStaffUsers,
@@ -12,9 +13,36 @@ import {
 import { notifyBookingStatusChanged } from "@/lib/email";
 import { notifyBookingAssetLinksAdded } from "@/lib/asset-notifications";
 import { addSixMonthsIsoDate } from "@/lib/utils";
-import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
+import {
+  AssignedStaffMember,
+  BOOKING_STATUSES,
+  BookingStatus,
+} from "@/types/booking";
 
 export const runtime = "edge";
+
+interface BookingPatchBody {
+  requesterAction?: unknown;
+  reason?: unknown;
+  status?: unknown;
+  adminNotes?: unknown;
+  assignedStaff?: unknown;
+  staffMasterUrl?: unknown;
+  frameioUrl?: unknown;
+  sharepointUrl?: unknown;
+  deliverables?: unknown;
+  meetingTranscriptUrl?: unknown;
+  meetingNotes?: unknown;
+  resubmitByUser?: unknown;
+  bookingDetails?: unknown;
+  date?: unknown;
+  endDate?: unknown;
+  timeRange?: unknown;
+  locationMode?: unknown;
+  locationAddress?: unknown;
+  photographerRequired?: unknown;
+  notes?: unknown;
+}
 
 export async function GET(
   request: NextRequest,
@@ -76,7 +104,7 @@ export async function PATCH(
       );
     }
 
-    const body = await request.json();
+    const body = (await readJsonBody<BookingPatchBody>(request)) || {};
     const isStaffOrAdmin = user.role === "ADMIN" || user.role === "AV_STAFF";
     const userEmail = user.email.trim().toLowerCase();
     const isOwner =
@@ -209,7 +237,10 @@ export async function PATCH(
     }
 
     if (Array.isArray(body.assignedStaff) && isStaffOrAdmin) {
-      await updateBookingAssignedStaff(existing.reference, body.assignedStaff);
+      await updateBookingAssignedStaff(
+        existing.reference,
+        body.assignedStaff as AssignedStaffMember[]
+      );
     }
 
     if (
