@@ -5,7 +5,6 @@ interface BucketEntry {
   resetAt: number;
 }
 
-// Per-isolate sliding window store to throttle bot/scanner bursts at the edge
 const buckets = new Map<string, BucketEntry>();
 
 export function getClientIp(request: NextRequest): string {

@@ -132,7 +132,8 @@ export async function notifyBookingAssetLinksAdded(params: {
   await sendResendEmail({
     to: recipients,
     subject,
-    text: textLines.join("\n"),
+    text: textLines.join("
+"),
     html,
   });
 }

@@ -39,7 +39,6 @@
   color: var(--color-text-subtle);
 }
 
-/* Intake Brief Bar */
 .intakeBar {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
@@ -82,7 +81,6 @@
   color: var(--color-primary);
 }
 
-/* Desk Section Cards (Grouped logically to eliminate card soup) */
 .deskSection {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
@@ -267,7 +265,6 @@
   color: var(--color-text-subtle);
 }
 
-/* Collapsible Optional Drawer */
 .optionalDetails {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
@@ -302,7 +299,6 @@
   color: var(--color-text-subtle);
 }
 
-/* Buttons */
 .actions {
   display: flex;
   justify-content: flex-end;

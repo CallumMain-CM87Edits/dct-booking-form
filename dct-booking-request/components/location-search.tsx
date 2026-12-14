@@ -66,7 +66,7 @@ export function LocationSearch({
           )}&countrycodes=gb&limit=5`
         );
         if (response.ok) {
-          const data: SearchResult[] = await response.json();
+          const data = (await response.json()) as SearchResult[];
           setResults(data);
 
           if (userTyped) {
