@@ -170,6 +170,7 @@ export default function IndividualMemberHubPage() {
   if (!member) return null;
 
   const sharepointHref = safeExternalUrl(member.sharepointUrl);
+  const websiteHref = safeExternalUrl(member.websiteUrl);
   const logoHref = safeExternalUrl(member.logoUrl);
 
   return (
@@ -301,31 +302,56 @@ export default function IndividualMemberHubPage() {
             borderTop: "1px solid var(--color-border)",
           }}
         >
-          {sharepointHref ? (
-            <a
-              href={sharepointHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "9px 16px",
-                borderRadius: "4px",
-                backgroundColor: "var(--color-primary)",
-                color: "#ffffff",
-                fontSize: "13px",
-                fontWeight: 700,
-                textDecoration: "none",
-              }}
-            >
-              Open SharePoint Location
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-          ) : (
-            <span style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
-              No SharePoint location linked yet.
-            </span>
-          )}
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+            {sharepointHref ? (
+              <a
+                href={sharepointHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "9px 16px",
+                  borderRadius: "4px",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                Open SharePoint Location
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            ) : (
+              <span style={{ fontSize: "13px", color: "var(--color-text-subtle)" }}>
+                No SharePoint location linked yet.
+              </span>
+            )}
+
+            {websiteHref && (
+              <a
+                href={websiteHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "9px 16px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                Visit Member Website
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            )}
+          </div>
         </div>
 
         {/* Locked SharePoint & Logo editor strictly for ADMIN */}
