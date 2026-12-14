@@ -19,6 +19,39 @@ import type { ConflictItem } from "@/lib/conflicts";
 import { LocationSearch } from "./location-search";
 import { BookingSuccess } from "./booking-success";
 
+interface AuthMeResponse {
+  user?: {
+    name?: string;
+    email?: string;
+  } | null;
+}
+
+interface ConflictsApiResponse {
+  scheduleOverlaps?: ConflictItem[];
+  photographerConflicts?: ConflictItem[];
+}
+
+interface AiAssistApiResponse {
+  error?: string;
+  result?: {
+    classification?: string;
+    brand?: string;
+    efwdFormat?: string;
+    bookingType?: string;
+    bookingDetails?: string;
+    deliverables?: string;
+    date?: string;
+    endDate?: string;
+    startTime?: string;
+    endTime?: string;
+    locationMode?: string;
+    locationAddress?: string;
+    photographerRequired?: boolean;
+    notes?: string;
+    missingInfo?: unknown[];
+  };
+}
+
 const TIME_SLOTS: string[] = Array.from({ length: 24 * 4 }, (_, idx) => {
   const hours = String(Math.floor(idx / 4)).padStart(2, "0");
   const minutes = String((idx % 4) * 15).padStart(2, "0");
@@ -37,7 +70,7 @@ function getUkLocalIsoDate(daysAhead = 0): string {
 }
 
 export function BookingForm() {
-  const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
+  const [submission, setSubmission] = useState<BookingSubmissionResult null |>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -120,7 +153,7 @@ export function BookingForm() {
 
         const res = await fetch(`/api/bookings/conflicts?${params.toString()}`);
         if (!active || !res.ok) return;
-        const data = await res.json();
+        const data = (await res.json()) as ConflictsApiResponse;
         setScheduleOverlaps(
           Array.isArray(data.scheduleOverlaps) ? data.scheduleOverlaps : []
         );
@@ -162,7 +195,7 @@ export function BookingForm() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: cleaned }),
         });
-        const data = await res.json();
+        const data = (await res.json()) as AiAssistApiResponse;
         setAiBusy(false);
 
         if (!res.ok) {
@@ -194,7 +227,7 @@ export function BookingForm() {
             r.efwdFormat.trim()
           ) {
             const matchedFmt = EFWD_FORMATS.find(
-              (f) => f.toLowerCase() === r.efwdFormat.trim().toLowerCase()
+              (f) => f.toLowerCase() === r.efwdFormat!.trim().toLowerCase()
             );
             if (matchedFmt) {
               setValue("efwdFormat", matchedFmt, {
@@ -210,7 +243,7 @@ export function BookingForm() {
 
         if (typeof r.bookingType === "string" && r.bookingType.trim()) {
           const matchedType = BOOKING_TYPES.find(
-            (t) => t.toLowerCase() === r.bookingType.trim().toLowerCase()
+            (t) => t.toLowerCase() === r.bookingType!.trim().toLowerCase()
           );
           if (matchedType) {
             setValue("bookingType", matchedType, {
@@ -341,10 +374,14 @@ export function BookingForm() {
 
   useEffect(() => {
     fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) =>
+        res.ok ? (res.json() as Promise<AuthMeResponse>) : Promise.resolve(null)
+      )
       .then((data) => {
-        if (data?.user) {
+        if (data?.user?.name) {
           setValue("requesterName", data.user.name);
+        }
+        if (data?.user?.email) {
           setValue("requesterEmail", data.user.email);
         }
       })
@@ -397,11 +434,13 @@ export function BookingForm() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Submission failed.");
+        const errorData = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(errorData?.error || "Submission failed.");
       }
 
-      const result: BookingSubmissionResult = await response.json();
+      const result = (await response.json()) as BookingSubmissionResult;
       setSubmission(result);
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -416,9 +455,7 @@ export function BookingForm() {
 
   if (submission) {
     return (
-      <BookingSuccess
-        data={submission}
-        onReset={() => {
+      <BookingSuccess data="{submission}" onReset="{()"> {
           reset();
           setAiPrompt("");
           setAiAppliedSummary(null);
@@ -829,13 +866,8 @@ export function BookingForm() {
               <label htmlFor="field-locationAddress" className={styles.label}>
                 Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <Controller
-                name="locationAddress"
-                control={control}
-                render={({ field }) => (
-                  <LocationSearch
-                    initialAddress={field.value}
-                    onSelectLocation={({ address, lat, lon }) => {
+              <Controller control="{control}" field name="locationAddress" render="{({"> (
+                  <LocationSearch address, initialAddress="{field.value}" lat, lon onSelectLocation="{({"> {
                       setValue("locationAddress", address, { shouldValidate: true });
                       if (lat !== undefined) setValue("locationLatitude", lat);
                       if (lon !== undefined) setValue("locationLongitude", lon);
@@ -938,7 +970,7 @@ export function BookingForm() {
               <input
                 id="field-staffMasterUrl"
                 type="url"
-                placeholder="https://dcthomson.sharepoint.com/..."
+                placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
                 aria-invalid={!!errors.staffMasterUrl}
                 {...register("staffMasterUrl")}
                 className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
@@ -955,7 +987,7 @@ export function BookingForm() {
               <input
                 id="field-meetingTranscriptUrl"
                 type="url"
-                placeholder="https://dcthomson.sharepoint.com/..."
+                placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
                 aria-invalid={!!errors.meetingTranscriptUrl}
                 {...register("meetingTranscriptUrl")}
                 className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
