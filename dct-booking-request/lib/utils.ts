@@ -4,7 +4,14 @@ export function generateBookingReference(
   brand: BookingBrand | string,
   isoDate?: string
 ): string {
-  const prefix = brand === "E-FWD" ? "EFWD" : "EV";
+  const prefix =
+    brand === "E-FWD"
+      ? "EFWD"
+      : brand === "Bunkered"
+      ? "BUNK"
+      : brand === "Scots Mag"
+      ? "SM"
+      : "EV";
   const cleanDate = (isoDate || new Date().toISOString().split("T")[0])
     .split("T")[0]
     .replace(/-/g, "");
@@ -53,7 +60,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Awaiting Assets":
       return {
         label: "Awaiting Assets",
-        symbol: "⏳",
+        symbol: "",
         bgVar: "#fff7ed",
         borderVar: "#fb923c",
         textVar: "#9a3412",
@@ -61,7 +68,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Assets in Review":
       return {
         label: "Assets in Review",
-        symbol: "👁",
+        symbol: "",
         bgVar: "#eff6ff",
         borderVar: "#60a5fa",
         textVar: "#1e40af",
@@ -69,7 +76,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Event Complete":
       return {
         label: "Event Complete",
-        symbol: "✓",
+        symbol: "",
         bgVar: "var(--status-approved-bg)",
         borderVar: "var(--status-approved-border)",
         textVar: "var(--status-approved-text)",
@@ -77,7 +84,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Approved":
       return {
         label: "Approved",
-        symbol: "✓",
+        symbol: "",
         bgVar: "var(--status-approved-bg)",
         borderVar: "var(--status-approved-border)",
         textVar: "var(--status-approved-text)",
@@ -85,7 +92,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Amended":
       return {
         label: "Amended",
-        symbol: "✎",
+        symbol: "",
         bgVar: "var(--status-amended-bg, #eff6ff)",
         borderVar: "var(--status-amended-border, #93c5fd)",
         textVar: "var(--status-amended-text, #1d4ed8)",
@@ -93,7 +100,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Postponed":
       return {
         label: "Postponed",
-        symbol: "⏸",
+        symbol: "",
         bgVar: "#f3e8ff",
         borderVar: "#d8b4fe",
         textVar: "#6b21a8",
@@ -101,7 +108,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     case "Rejected":
       return {
         label: "Cancelled / Rejected",
-        symbol: "✕",
+        symbol: "",
         bgVar: "var(--status-rejected-bg)",
         borderVar: "var(--status-rejected-border)",
         textVar: "var(--status-rejected-text)",
@@ -110,7 +117,7 @@ export function getStatusMeta(status: BookingStatus | string) {
     default:
       return {
         label: "Pending",
-        symbol: "●",
+        symbol: "",
         bgVar: "var(--status-pending-bg, #fef3c7)",
         borderVar: "var(--status-pending-border, #fcd34d)",
         textVar: "var(--status-pending-text, #b45309)",

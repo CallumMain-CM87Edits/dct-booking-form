@@ -50,8 +50,8 @@ export function buildBookingIcs(params: {
   const status = method === "CANCEL" ? "CANCELLED" : "CONFIRMED";
 
   const location =
-    booking.locationMode === "Online Only"
-      ? "Online / Microsoft Teams"
+    booking.locationMode === "Riverside/Zencastr" || booking.locationMode === "Online Only"
+      ? "Riverside/Zencastr"
       : booking.locationAddress || "Physical Location";
 
   const crewNames =

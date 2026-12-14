@@ -13,6 +13,10 @@ import {
   BOOKING_TYPES,
   EFWD_FORMATS,
   LOCATION_MODES,
+  STUDIO_LOCATION_ADDRESSES,
+  getBookingTypesForBrand,
+  getDefaultAddressForLocationMode,
+  isRemoteLocationMode,
 } from "@/types/booking";
 import { formatDisplayDate } from "@/lib/utils";
 import type { ConflictItem } from "@/lib/conflicts";
@@ -104,7 +108,7 @@ export function BookingForm() {
       endDate: getUkLocalIsoDate(0),
       startTime: "09:00",
       endTime: "17:00",
-      locationMode: "Online Only",
+      locationMode: "Riverside/Zencastr",
       locationAddress: "",
       photographerRequired: false,
       additionalStaff: [],
@@ -116,6 +120,7 @@ export function BookingForm() {
   });
 
   const selectedBrand = watch("brand");
+  const selectedBookingType = watch("bookingType");
   const selectedLocationMode = watch("locationMode");
   const startDateValue = watch("date");
   const endDateValue = watch("endDate");
@@ -124,7 +129,7 @@ export function BookingForm() {
   const photographerRequiredValue = watch("photographerRequired");
 
   useEffect(() => {
-    if (selectedLocationMode === "Physical Location" && pendingAddress) {
+    if (!isRemoteLocationMode(selectedLocationMode) && pendingAddress) {
       setValue("locationAddress", pendingAddress, {
         shouldValidate: true,
         shouldDirty: true,
@@ -214,7 +219,10 @@ export function BookingForm() {
           populatedParts.push(r.classification);
         }
 
-        if (r.brand === "Energy Voice" || r.brand === "E-FWD") {
+        if (
+          typeof r.brand === "string" &&
+          (BRANDS as readonly string[]).includes(r.brand)
+        ) {
           setValue("brand", r.brand, {
             shouldValidate: true,
             shouldDirty: true,
@@ -310,16 +318,24 @@ export function BookingForm() {
         }
 
         if (
-          r.locationMode === "Physical Location" ||
-          r.locationMode === "Online Only"
+          typeof r.locationMode === "string" &&
+          (LOCATION_MODES as readonly string[]).includes(r.locationMode)
         ) {
-          setValue("locationMode", r.locationMode, {
+          const nextMode = r.locationMode as BookingFormValues["locationMode"];
+          setValue("locationMode", nextMode, {
             shouldValidate: true,
             shouldDirty: true,
           });
 
-          if (
-            r.locationMode === "Physical Location" &&
+          const presetAddr = getDefaultAddressForLocationMode(nextMode);
+          if (presetAddr) {
+            setValue("locationAddress", presetAddr, {
+              shouldValidate: true,
+              shouldDirty: true,
+            });
+            populatedParts.push(`${nextMode} (${presetAddr})`);
+          } else if (
+            nextMode === "Physical Location" &&
             typeof r.locationAddress === "string" &&
             r.locationAddress.trim()
           ) {
@@ -330,9 +346,9 @@ export function BookingForm() {
               shouldDirty: true,
             });
             populatedParts.push(addr);
-          } else if (r.locationMode === "Online Only") {
+          } else if (isRemoteLocationMode(nextMode)) {
             setValue("locationAddress", "", { shouldValidate: true });
-            populatedParts.push("Online Only");
+            populatedParts.push(nextMode);
           }
         }
 
@@ -584,6 +600,23 @@ export function BookingForm() {
                   if (nextBrand !== "E-FWD") {
                     setValue("efwdFormat", "", { shouldValidate: true });
                   }
+                  const allowedTypes = getBookingTypesForBrand(nextBrand);
+                  const nextType = allowedTypes.includes(selectedBookingType)
+                    ? selectedBookingType
+                    : allowedTypes[0];
+                  setValue("bookingType", nextType, { shouldValidate: true });
+
+                  if (nextBrand === "Bunkered" && nextType === "Podcast") {
+                    setValue("locationMode", "Riverside/Zencastr", { shouldValidate: true });
+                    setValue("locationAddress", "", { shouldValidate: true });
+                  } else if (nextBrand === "Scots Mag" && nextType === "Podcast") {
+                    setValue("locationMode", "Dundee Studio", { shouldValidate: true });
+                    setValue(
+                      "locationAddress",
+                      getDefaultAddressForLocationMode("Dundee Studio"),
+                      { shouldValidate: true }
+                    );
+                  }
                 }}
                 className={`${styles.select} ${errors.brand ? styles.inputError : ""}`}
               >
@@ -605,9 +638,24 @@ export function BookingForm() {
                 aria-required="true"
                 aria-invalid={!!errors.bookingType}
                 {...register("bookingType")}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setValue("bookingType", nextType, { shouldValidate: true });
+                  if (selectedBrand === "Bunkered" && nextType === "Podcast") {
+                    setValue("locationMode", "Riverside/Zencastr", { shouldValidate: true });
+                    setValue("locationAddress", "", { shouldValidate: true });
+                  } else if (selectedBrand === "Scots Mag" && nextType === "Podcast") {
+                    setValue("locationMode", "Dundee Studio", { shouldValidate: true });
+                    setValue(
+                      "locationAddress",
+                      getDefaultAddressForLocationMode("Dundee Studio"),
+                      { shouldValidate: true }
+                    );
+                  }
+                }}
                 className={`${styles.select} ${errors.bookingType ? styles.inputError : ""}`}
               >
-                {BOOKING_TYPES.map((type) => (
+                {getBookingTypesForBrand(selectedBrand).map((type) => (
                   <option key={type} value={type}>{type}</option>
                 ))}
               </select>
@@ -852,6 +900,16 @@ export function BookingForm() {
               id="field-locationMode"
               aria-required="true"
               {...register("locationMode")}
+              onChange={(e) => {
+                const nextMode = e.target.value as BookingFormValues["locationMode"];
+                setValue("locationMode", nextMode, { shouldValidate: true });
+                const presetAddress = getDefaultAddressForLocationMode(nextMode);
+                if (presetAddress) {
+                  setValue("locationAddress", presetAddress, { shouldValidate: true });
+                } else if (isRemoteLocationMode(nextMode)) {
+                  setValue("locationAddress", "", { shouldValidate: true });
+                }
+              }}
               className={styles.select}
             >
               {LOCATION_MODES.map((mode) => (
@@ -859,6 +917,20 @@ export function BookingForm() {
               ))}
             </select>
           </div>
+
+          {STUDIO_LOCATION_ADDRESSES[selectedLocationMode] && (
+            <div className={styles.fieldGroup}>
+              <label htmlFor="field-studioAddress" className={styles.label}>
+                Office / Studio Address
+              </label>
+              <input
+                id="field-studioAddress"
+                type="text"
+                {...register("locationAddress")}
+                className={styles.input}
+              />
+            </div>
+          )}
 
           {selectedLocationMode === "Physical Location" && (
             <div className={styles.fieldGroup}>

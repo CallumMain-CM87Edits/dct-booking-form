@@ -193,11 +193,15 @@ function normalizeExtractedFields(
     "";
 
   const rawBrand = String(raw.brand || "").trim();
-  const brand: "Energy Voice" | "E-FWD" =
-    rawBrand === "E-FWD" ||
-    matchedFormat !== "" ||
-    promptLower.includes("e-fwd") ||
-    promptLower.includes("efwd")
+  const brand: "Energy Voice" | "E-FWD" | "Bunkered" | "Scots Mag" =
+    rawBrand === "Bunkered" || promptLower.includes("bunkered")
+      ? "Bunkered"
+      : rawBrand === "Scots Mag" || promptLower.includes("scots mag") || promptLower.includes("scots magazine")
+      ? "Scots Mag"
+      : rawBrand === "E-FWD" ||
+        matchedFormat !== "" ||
+        promptLower.includes("e-fwd") ||
+        promptLower.includes("efwd")
       ? "E-FWD"
       : "Energy Voice";
 
@@ -230,15 +234,26 @@ function normalizeExtractedFields(
     String(raw.locationAddress || ""),
     originalPrompt
   );
-  const isExplicitlyOnline = /\b(online only|teams|zoom|remote|virtual)\b/i.test(
+  const isExplicitlyRemote = /\b(riverside|zencastr|online only|teams|zoom|remote|virtual)\b/i.test(
     originalPrompt
   );
-  const locationMode: "Physical Location" | "Online Only" =
-    !isExplicitlyOnline &&
-    (String(raw.locationMode || "").trim() === "Physical Location" ||
-      resolvedAddress.length > 0)
+  const locationMode:
+    | "Physical Location"
+    | "Aberdeen Studio"
+    | "Dundee Studio"
+    | "Fleet Street"
+    | "Riverside/Zencastr" =
+    /\baberdeen studio\b/i.test(originalPrompt)
+      ? "Aberdeen Studio"
+      : /\bdundee studio\b/i.test(originalPrompt)
+      ? "Dundee Studio"
+      : /\bfleet street\b/i.test(originalPrompt)
+      ? "Fleet Street"
+      : !isExplicitlyRemote &&
+        (String(raw.locationMode || "").trim() === "Physical Location" ||
+          resolvedAddress.length > 0)
       ? "Physical Location"
-      : "Online Only";
+      : "Riverside/Zencastr";
 
   const explicitNoPhoto =
     /\b(no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
@@ -265,7 +280,16 @@ function normalizeExtractedFields(
     startTime: String(raw.startTime || "").trim(),
     endTime: String(raw.endTime || "").trim(),
     locationMode,
-    locationAddress: locationMode === "Physical Location" ? resolvedAddress : "",
+    locationAddress:
+      locationMode === "Aberdeen Studio"
+        ? "Aberdeen Journals Office, Broad Street, Aberdeen"
+        : locationMode === "Dundee Studio"
+        ? "Meadowside Office, DC Thomson, Dundee"
+        : locationMode === "Fleet Street"
+        ? "DC Thomson Fleet Street Office, London"
+        : locationMode === "Physical Location"
+        ? resolvedAddress
+        : "",
     photographerRequired,
     notes: String(raw.notes || "").trim(),
     missingInfo: Array.isArray(raw.missingInfo)
@@ -336,7 +360,7 @@ export async function POST(request: NextRequest) {
       "Convert the user's request into a flat JSON object with these exact keys:",
       JSON.stringify({
         classification: "Editorial | Commercial",
-        brand: "Energy Voice | E-FWD",
+        brand: "Energy Voice | E-FWD | Bunkered | Scots Mag",
         efwdFormat: `One of [${EFWD_FORMATS.join(", ")}] if E-FWD, otherwise ""`,
         bookingType: `One of [${BOOKING_TYPES.join(", ")}]`,
         bookingDetails:
@@ -347,7 +371,7 @@ export async function POST(request: NextRequest) {
         endDate: `YYYY-MM-DD end date (same as date for single-day shoots)`,
         startTime: "HH:MM (24-hour) if mentioned, otherwise ''",
         endTime: "HH:MM (24-hour) if mentioned, otherwise ''",
-        locationMode: "Physical Location | Online Only",
+        locationMode: "Physical Location | Aberdeen Studio | Dundee Studio | Fleet Street | Riverside/Zencastr",
         locationAddress:
           "Full venue/building and city (e.g. '3T Base, Aberdeen'), or '' if online",
         photographerRequired: false,

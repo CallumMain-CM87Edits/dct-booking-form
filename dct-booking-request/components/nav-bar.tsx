@@ -71,8 +71,8 @@ export function NavBar() {
           alignItems: "center",
           justifyContent: "space-between",
           flexWrap: "wrap",
-          gap: "12px",
-          padding: "8px 32px",
+          gap: "16px",
+          padding: "8px 28px",
         }}
       >
       <Link
@@ -92,7 +92,7 @@ export function NavBar() {
           aria-hidden="true"
           className="brand-logo"
         />
-        <span style={{ fontSize: "14px", fontWeight: 600 }}>
+        <span style={{ fontSize: "14px", fontWeight: 600, whiteSpace: "nowrap" }}>
           Energy Video Production System
         </span>
       </Link>
@@ -101,8 +101,9 @@ export function NavBar() {
         style={{
           display: "flex",
           alignItems: "center",
-          gap: "14px",
+          gap: "12px",
           flexWrap: "wrap",
+          flexShrink: 0,
         }}
       >
         {user && (
@@ -111,10 +112,10 @@ export function NavBar() {
             style={{
               display: "flex",
               alignItems: "center",
-              gap: "16px",
+              gap: "14px",
               fontSize: "13px",
               fontWeight: 600,
-              flexWrap: "wrap",
+              flexWrap: "nowrap",
             }}
           >
             <Link
@@ -123,6 +124,7 @@ export function NavBar() {
               style={{
                 color: pathname === "/" ? "var(--color-primary)" : "var(--color-text-main)",
                 textDecoration: pathname === "/" ? "underline" : "none",
+                whiteSpace: "nowrap",
               }}
             >
               Dashboard
@@ -133,6 +135,7 @@ export function NavBar() {
               style={{
                 color: pathname === "/new" ? "var(--color-primary)" : "var(--color-text-main)",
                 textDecoration: pathname === "/new" ? "underline" : "none",
+                whiteSpace: "nowrap",
               }}
             >
               New Request
@@ -143,6 +146,7 @@ export function NavBar() {
               style={{
                 color: pathname === "/calendar" ? "var(--color-primary)" : "var(--color-text-main)",
                 textDecoration: pathname === "/calendar" ? "underline" : "none",
+                whiteSpace: "nowrap",
               }}
             >
               Calendar
@@ -153,6 +157,7 @@ export function NavBar() {
               style={{
                 color: pathname === "/admin" ? "var(--color-primary)" : "var(--color-text-main)",
                 textDecoration: pathname === "/admin" ? "underline" : "none",
+                whiteSpace: "nowrap",
               }}
             >
               Booking Queue
@@ -163,6 +168,7 @@ export function NavBar() {
               style={{
                 color: pathname === "/archive" ? "var(--color-primary)" : "var(--color-text-main)",
                 textDecoration: pathname === "/archive" ? "underline" : "none",
+                whiteSpace: "nowrap",
               }}
             >
               Event Archive
@@ -214,7 +220,7 @@ export function NavBar() {
             color: "var(--color-text-main)",
           }}
         >
-          {theme === "dark" ? "☀ Light" : "☾ Dark"}
+          {theme === "dark" ? " Light" : " Dark"}
         </button>
 
         {user && (

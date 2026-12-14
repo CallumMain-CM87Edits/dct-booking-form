@@ -171,8 +171,8 @@ function buildBookingSummaryHtml(
     ? `${booking.date} to ${booking.endDate}`
     : booking.date;
   const locationLabel =
-    booking.locationMode === "Online Only"
-      ? "Online Only"
+    booking.locationMode === "Riverside/Zencastr" || booking.locationMode === "Online Only"
+      ? "Riverside/Zencastr"
       : booking.locationAddress || "Physical Location";
   const safeUrl = escapeHtml(bookingUrl);
 

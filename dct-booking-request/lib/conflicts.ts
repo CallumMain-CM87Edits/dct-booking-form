@@ -151,8 +151,8 @@ export function detectBookingConflicts(params: {
       timeRange: existing.timeRange || "TBC",
       requesterName: existing.requesterName,
       locationLabel:
-        existing.locationMode === "Online Only"
-          ? "Online Only"
+        existing.locationMode === "Riverside/Zencastr" || existing.locationMode === "Online Only"
+          ? "Riverside/Zencastr"
           : existing.locationAddress || "Physical Location",
       matchedCrewNames: matchedCrew.map((m) => m.name),
       photographerConflict: photoOverlap,

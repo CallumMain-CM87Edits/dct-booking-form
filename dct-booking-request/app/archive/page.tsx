@@ -251,6 +251,8 @@ export default function EventArchivePage() {
           <option value="ALL">All Brands</option>
           <option value="Energy Voice">Energy Voice</option>
           <option value="E-FWD">E-FWD</option>
+          <option value="Bunkered">Bunkered</option>
+          <option value="Scots Mag">Scots Mag</option>
         </select>
 
         <input
