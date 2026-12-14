@@ -855,55 +855,81 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
-        {booking.frameioUrl && booking.frameioUrl.trim() && (
-          <div
-            style={{
-              padding: "12px 14px",
-              borderRadius: "var(--radius-sm)",
-              backgroundColor: "var(--color-primary-light)",
-              border: "1px solid var(--color-primary-border)",
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "10px",
-              marginBottom: booking.notes ? "12px" : 0,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-text-main)" }}>
-                Frame.io Review Assets Ready
-              </div>
-              <div style={{ fontSize: "12px", color: "var(--color-text-subtle)", wordBreak: "break-all" }}>
-                {booking.frameioUrl.trim()}
-              </div>
-            </div>
-            <a
-              href={
-                /^https?:\/\//i.test(booking.frameioUrl.trim())
-                  ? booking.frameioUrl.trim()
-                  : `https://${booking.frameioUrl.trim()}`
-              }
-              target="_blank"
-              rel="noopener noreferrer"
+        {(() => {
+          const activeFrameUrl = (booking.frameioUrl || "").trim();
+          if (!activeFrameUrl) return null;
+          const safeFrameHref = /^https?:\/\//i.test(activeFrameUrl)
+            ? activeFrameUrl
+            : `https://${activeFrameUrl}`;
+          return (
+            <div
+              role="region"
+              aria-label="Frame.io Direct Review Link"
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "8px 14px",
+                padding: "14px 16px",
                 borderRadius: "var(--radius-sm)",
-                backgroundColor: "var(--color-primary)",
-                color: "#ffffff",
-                fontSize: "13px",
-                fontWeight: 700,
-                textDecoration: "none",
-                whiteSpace: "nowrap",
+                backgroundColor: "var(--color-primary-light)",
+                border: "1px solid var(--color-primary)",
+                borderLeft: "4px solid var(--color-primary)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                marginBottom: booking.notes ? "12px" : 0,
               }}
             >
-              View Frame Assets
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-          </div>
-        )}
+              <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: "var(--color-primary)",
+                    marginBottom: "2px",
+                  }}
+                >
+                  Frame.io Direct Review Link
+                </div>
+                <a
+                  href={safeFrameHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: "var(--color-text-main)",
+                    textDecoration: "underline",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {safeFrameHref}
+                </a>
+              </div>
+              <a
+                href={safeFrameHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "8px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Open Frame.io Review
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            </div>
+          );
+        })()}
 
         {booking.notes && (
           <div
