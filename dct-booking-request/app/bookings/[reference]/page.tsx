@@ -1232,7 +1232,7 @@ export default function BookingDetailPage() {
         }}
       >
         <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>
-          Production Review &amp; Deliverables
+          Booking Details, Schedule, Crew, Assets &amp; Review
         </h2>
 
         {isStaffOrAdmin && (
@@ -1666,12 +1666,20 @@ export default function BookingDetailPage() {
         </div>
 
         {canManageBooking && (
-          <div>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "12px",
+              paddingTop: "8px",
+            }}
+          >
             <button
               type="submit"
               disabled={saving}
               style={{
-                padding: "10px 20px",
+                padding: "10px 22px",
                 borderRadius: "var(--radius-sm)",
                 border: "none",
                 backgroundColor: "var(--color-primary)",
@@ -1690,7 +1698,7 @@ export default function BookingDetailPage() {
                 disabled={actionBusy}
                 onClick={() => void handleRequesterAction("cancel")}
                 style={{
-                  padding: "10px 16px",
+                  padding: "10px 18px",
                   borderRadius: "var(--radius-sm)",
                   border: "1px solid var(--status-rejected-border)",
                   backgroundColor: "var(--status-rejected-bg)",
@@ -1710,7 +1718,7 @@ export default function BookingDetailPage() {
                 disabled={deletingBooking}
                 onClick={() => void handleAdminDeleteBooking()}
                 style={{
-                  padding: "10px 16px",
+                  padding: "10px 18px",
                   borderRadius: "var(--radius-sm)",
                   border: "1px solid #991b1b",
                   backgroundColor: "#991b1b",
