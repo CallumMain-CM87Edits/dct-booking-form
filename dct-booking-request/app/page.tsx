@@ -12,7 +12,7 @@ interface SessionUser {
   role: "ADMIN" | "AV_STAFF" | "BOOKING";
 }
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 10;
 
 export default function DashboardPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -33,7 +33,7 @@ export default function DashboardPage() {
   // 1. Create a new booking
   // 2. Add a link to an existing booking
   // 3. Add a holiday or travel item to the diary (Admin self-only)
-  const [quickAiOpen, setQuickAiOpen] = useState(false);
+  const [quickAiOpen, setQuickAiOpen] = useState(true);
   const [quickAiPrompt, setQuickAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -695,110 +695,23 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          <button
-            type="button"
-            onClick={() => setQuickAiOpen((prev) => !prev)}
-            style={{
-              padding: "8px 12px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg-card)",
-              color: "var(--color-primary)",
-              fontSize: "13px",
-              fontWeight: 700,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {quickAiOpen ? "Hide AI Booking" : "✨ Book with AI"}
-          </button>
-          <a
-            href="/new"
-            style={{
-              padding: "8px 14px",
-              borderRadius: "4px",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
-              fontSize: "13px",
-              fontWeight: 600,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            + New Booking Request
-          </a>
-          <a
-            href="/calendar"
-            style={{
-              padding: "8px 12px",
-              borderRadius: "4px",
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg-card)",
-              color: "var(--color-text-main)",
-              fontSize: "13px",
-              fontWeight: 600,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Schedule Calendar
-          </a>
-          {(user?.role === "ADMIN" || user?.role === "AV_STAFF") && (
-            <a
-              href="/admin"
-              style={{
-                padding: "8px 12px",
-                borderRadius: "4px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-bg-card)",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-                fontWeight: 600,
-                textDecoration: "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Production Queue
-            </a>
-          )}
-          {user?.role === "ADMIN" && (
-            <>
-              <a
-                href="/bulk-upload"
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: "4px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--color-bg-card)",
-                  color: "var(--color-text-main)",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Bulk CSV Upload
-              </a>
-              <a
-                href="/users"
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: "4px",
-                  border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--color-bg-card)",
-                  color: "var(--color-text-main)",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Manage Users
-              </a>
-            </>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setQuickAiOpen((prev) => !prev)}
+          style={{
+            padding: "7px 12px",
+            borderRadius: "4px",
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg-card)",
+            color: "var(--color-text-main)",
+            fontSize: "12px",
+            fontWeight: 600,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {quickAiOpen ? "Hide AI Prompt" : "Show AI Prompt"}
+        </button>
       </div>
 
       {/* Restored Dashboard AI Assistant: New Booking, Add Link to Booking, or Add Holiday/Travel to Diary */}
@@ -818,7 +731,7 @@ export default function DashboardPage() {
         >
           <form onSubmit={handleQuickAiSubmit} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <div style={{ fontSize: "15px", fontWeight: 700 }}>
-              ✨ AI Production Assistant
+              AI Production Assistant
             </div>
             <p
               style={{
@@ -866,7 +779,7 @@ export default function DashboardPage() {
                   whiteSpace: "nowrap",
                 }}
               >
-                {aiBusy ? "Thinking..." : "✨ Run AI"}
+                {aiBusy ? "Thinking..." : "Run AI"}
               </button>
             </div>
           </form>
@@ -1448,9 +1361,17 @@ export default function DashboardPage() {
 
             <div
               style={{
-                padding: "8px 16px",
+                height: "24px",
                 backgroundColor: "var(--color-bg-canvas)",
                 borderTop: "1px solid var(--color-border)",
+                borderBottom: "1px solid var(--color-border)",
+              }}
+            />
+
+            <div
+              style={{
+                padding: "8px 16px",
+                backgroundColor: "var(--color-bg-canvas)",
                 borderBottom: "1px solid var(--color-border)",
                 fontSize: "12px",
                 fontWeight: 700,

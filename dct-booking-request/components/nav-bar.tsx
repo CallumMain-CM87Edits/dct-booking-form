@@ -57,18 +57,24 @@ export function NavBar() {
       style={{
         backgroundColor: "var(--color-bg-card)",
         borderBottom: "1px solid var(--color-border)",
-        minHeight: "52px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: "12px",
-        padding: "8px 24px",
         position: "sticky",
         top: 0,
         zIndex: 100,
       }}
     >
+      <div
+        style={{
+          maxWidth: "1260px",
+          margin: "0 auto",
+          minHeight: "52px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "12px",
+          padding: "8px 32px",
+        }}
+      >
       <Link
         href="/"
         aria-label="Energy Video Production System — Home Dashboard"
@@ -232,6 +238,7 @@ export function NavBar() {
             </button>
           </>
         )}
+      </div>
       </div>
     </header>
   );
