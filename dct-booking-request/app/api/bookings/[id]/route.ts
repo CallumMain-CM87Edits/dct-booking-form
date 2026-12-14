@@ -126,7 +126,8 @@ export async function PATCH(
           ? `Postponed by ${user.name} (+6 months to ${nextDate}): ${body.reason.trim()}`
           : `Postponed by ${user.name} (+6 months to ${nextDate})`;
       const mergedNotes = existing.notes
-        ? `${existing.notes}\n${reasonNote}`
+        ? `${existing.notes}
+${reasonNote}`
         : reasonNote;
 
       await updateBookingDetailsByUser(existing.reference, {
@@ -163,7 +164,8 @@ export async function PATCH(
           ? `Cancelled by ${user.name}: ${body.reason.trim()}`
           : `Cancelled by ${user.name}`;
       const mergedNotes = existing.notes
-        ? `${existing.notes}\n${reasonNote}`
+        ? `${existing.notes}
+${reasonNote}`
         : reasonNote;
 
       await updateBookingDetailsByUser(existing.reference, {

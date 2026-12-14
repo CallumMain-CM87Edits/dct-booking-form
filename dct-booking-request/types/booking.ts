@@ -110,3 +110,19 @@ export interface BookingSubmissionResult {
   createdByEmail?: string;
   submittedAt: string;
 }
+
+export const DIARY_EVENT_TYPES = ["Holiday", "Travel"] as const;
+export type DiaryEventType = (typeof DIARY_EVENT_TYPES)[number];
+
+export interface DiaryEventItem {
+  id: string;
+  title: string;
+  eventType: DiaryEventType;
+  startDate: string;
+  endDate: string;
+  notes?: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  createdAt: string;
+}
