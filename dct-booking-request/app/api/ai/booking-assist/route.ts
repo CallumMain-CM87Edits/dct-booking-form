@@ -125,7 +125,7 @@ function resolveLocationFromPrompt(
   if (aiAddressRaw.trim()) return aiAddressRaw.trim();
 
   const atMatch = prompt.match(
-    /\b(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)\vert{}[.,;]\vert{}$)/i
+    /\b(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)|[.,;]|$)/i
   );
   if (atMatch && atMatch[1]) {
     return atMatch[1].trim();
@@ -294,8 +294,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const rawText = typeof body.text === "string" ? body.text.trim() : "";
+    const body = (await request.json().catch(() => null)) as {
+      text?: unknown;
+    } | null;
+    const rawText = typeof body?.text === "string" ? body.text.trim() : "";
 
     if (!rawText || rawText.length < 6) {
       return NextResponse.json(
@@ -330,7 +332,7 @@ export async function POST(request: NextRequest) {
 
     const systemPrompt = [
       "You are a video production booking assistant for Energy Voice and E-FWD.",
-      `Today's exact date is ${dayOfWeek}, ${todayIso}.`,
+      `Today's exact date is ${dayOfWeek},${todayIso}.`,
       "Convert the user's request into a flat JSON object with these exact keys:",
       JSON.stringify({
         classification: "Editorial | Commercial",
