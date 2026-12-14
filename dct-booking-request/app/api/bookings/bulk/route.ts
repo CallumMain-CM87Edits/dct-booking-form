@@ -10,6 +10,7 @@ import {
   validateParsedCsv,
 } from "@/lib/csv-bulk";
 import { BookingSubmissionResult } from "@/types/booking";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -29,10 +30,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const csvText = typeof body.csvText === "string" ? body.csvText : "";
-    const mode = body.mode === "import" ? "import" : "validate";
-    const skipInvalid = Boolean(body.skipInvalid);
+    const body = (await readJsonBody<{ csvText?: unknown; mode?: unknown; skipInvalid?: unknown }>(request)) || {};
+    const csvText = typeof body?.csvText === "string" ? body.csvText : "";
+    const mode = body?.mode === "import" ? "import" : "validate";
+    const skipInvalid = Boolean(body?.skipInvalid);
 
     if (!csvText.trim()) {
       return NextResponse.json(

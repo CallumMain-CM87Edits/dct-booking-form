@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SessionUser } from "@/lib/auth";
+import { readJsonResponse } from "@/lib/http-json";
 
 export function NavBar() {
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -26,7 +27,9 @@ export function NavBar() {
       return;
     }
     fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) =>
+        res.ok ? readJsonResponse<{ user?: SessionUser }>(res) : Promise.resolve(null)
+      )
       .then((data) => {
         if (data?.user) setUser(data.user);
       })

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BulkBookingUpload from "@/components/bulk-booking-upload";
+import { readJsonResponse } from "@/lib/http-json";
 
 interface CurrentUser {
   id: string;
@@ -24,11 +25,11 @@ export default function BulkUploadPage() {
           router.replace("/login");
           return null;
         }
-        return res.json();
+        return readJsonResponse<{ user?: CurrentUser }>(res);
       })
       .then((data) => {
         if (!active || !data) return;
-        if (data.user?.role !== "ADMIN") {
+        if (data?.user?.role !== "ADMIN") {
           router.replace("/");
           return;
         }

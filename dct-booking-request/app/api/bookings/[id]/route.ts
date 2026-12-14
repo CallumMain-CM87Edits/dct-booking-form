@@ -13,6 +13,7 @@ import { notifyBookingStatusChanged } from "@/lib/email";
 import { notifyBookingAssetLinksAdded } from "@/lib/asset-notifications";
 import { addSixMonthsIsoDate } from "@/lib/utils";
 import { BOOKING_STATUSES, BookingStatus } from "@/types/booking";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -76,7 +77,7 @@ export async function PATCH(
       );
     }
 
-    const body = await request.json();
+    const body = (await readJsonBody(request)) || {};
     const isStaffOrAdmin = user.role === "ADMIN" || user.role === "AV_STAFF";
     const userEmail = user.email.trim().toLowerCase();
     const isOwner =

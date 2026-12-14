@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookingSubmissionResult } from "@/types/booking";
 import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
+import { readJsonResponse } from "@/lib/http-json";
 
 interface SessionUser {
   id: string;
@@ -44,21 +45,21 @@ export default function DashboardPage() {
         if (!active) return;
 
         if (meRes.ok) {
-          const meData = await meRes.json();
-          setUser(meData.user || null);
+          const meData = await readJsonResponse<{ user?: SessionUser | null }>(meRes);
+          setUser(meData?.user || null);
         }
 
         if (!bookingsRes.ok) {
-          const errData = await bookingsRes.json().catch(() => ({}));
-          setError(errData.error || "Unable to load bookings.");
+          const errData = await readJsonResponse<{ error?: string }>(bookingsRes);
+          setError(errData?.error || "Unable to load bookings.");
           setLoading(false);
           return;
         }
 
-        const bookingsData = await bookingsRes.json();
+        const bookingsData = await readJsonResponse<BookingSubmissionResult[] | { bookings?: BookingSubmissionResult[] }>(bookingsRes);
         const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
           ? bookingsData
-          : Array.isArray(bookingsData.bookings)
+          : Array.isArray(bookingsData?.bookings)
           ? bookingsData.bookings
           : [];
         setBookings(items);

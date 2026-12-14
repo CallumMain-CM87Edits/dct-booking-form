@@ -9,6 +9,7 @@ import {
 } from "@/lib/db";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { notifyBookingSubmitted } from "@/lib/email";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const rawBody = await request.json();
+    const rawBody = await readJsonBody(request);
     const validation = bookingFormSchema.safeParse(rawBody);
 
     if (!validation.success) {

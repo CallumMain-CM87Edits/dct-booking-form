@@ -7,6 +7,7 @@ import {
   BookingSubmissionResult,
 } from "@/types/booking";
 import { formatDisplayDate, getStatusMeta } from "@/lib/utils";
+import { readJsonResponse } from "@/lib/http-json";
 
 interface SessionUser {
   id: string;
@@ -52,8 +53,8 @@ export default function AdminQueuePage() {
         if (!active) return;
 
         if (meRes.ok) {
-          const meData = await meRes.json();
-          const sessionUser: SessionUser | null = meData.user || null;
+          const meData = await readJsonResponse<{ user?: SessionUser | null }>(meRes);
+          const sessionUser: SessionUser | null = meData?.user || null;
           setUser(sessionUser);
           if (
             sessionUser &&
@@ -66,22 +67,22 @@ export default function AdminQueuePage() {
         }
 
         if (!bookingsRes.ok) {
-          const errData = await bookingsRes.json().catch(() => ({}));
-          setError(errData.error || "Unable to load production queue.");
+          const errData = await readJsonResponse<{ error?: string }>(bookingsRes);
+          setError(errData?.error || "Unable to load production queue.");
           setLoading(false);
           return;
         }
 
-        const bookingsData = await bookingsRes.json();
+        const bookingsData = await readJsonResponse<BookingSubmissionResult[] | { bookings?: BookingSubmissionResult[] }>(bookingsRes);
         const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
           ? bookingsData
-          : Array.isArray(bookingsData.bookings)
+          : Array.isArray(bookingsData?.bookings)
           ? bookingsData.bookings
           : [];
         setBookings(items);
 
         if (usersRes.ok) {
-          const usersData = await usersRes.json();
+          const usersData = await readJsonResponse<Array<{ id: string; name: string; email: string; role: string }> | { users?: Array<{ id: string; name: string; email: string; role: string }> }>(usersRes);
           const allUsers: Array<{
             id: string;
             name: string;
@@ -89,7 +90,7 @@ export default function AdminQueuePage() {
             role: string;
           }> = Array.isArray(usersData)
             ? usersData
-            : Array.isArray(usersData.users)
+            : Array.isArray(usersData?.users)
             ? usersData.users
             : [];
           setStaffUsers(
@@ -186,16 +187,17 @@ export default function AdminQueuePage() {
           body: JSON.stringify({ status: nextStatus }),
         }
       );
-      const data = await res.json();
+      const data = await readJsonResponse<{ error?: string; booking?: BookingSubmissionResult }>(res);
       setBusyRef(null);
       if (!res.ok) {
-        setError(data.error || "Failed to update status.");
+        setError(data?.error || "Failed to update status.");
         return;
       }
-      if (data.booking) {
+      if (data?.booking) {
+        const updatedBooking = data.booking;
         setBookings((prev) =>
           prev.map((item) =>
-            item.reference === reference ? data.booking : item
+            item.reference === reference ? updatedBooking : item
           )
         );
       }

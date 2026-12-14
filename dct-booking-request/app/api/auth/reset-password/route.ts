@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findUserById, updateUserPassword } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -110,12 +111,12 @@ async function hashPasswordPbkdf2(password: string): Promise<string> {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const token = typeof body.token === "string" ? body.token.trim() : "";
+    const body = await readJsonBody<{ token?: unknown; newPassword?: unknown; password?: unknown }>(request);
+    const token = typeof body?.token === "string" ? body.token.trim() : "";
     const newPassword =
-      typeof body.newPassword === "string"
+      typeof body?.newPassword === "string"
         ? body.newPassword
-        : typeof body.password === "string"
+        : typeof body?.password === "string"
         ? body.password
         : "";
 

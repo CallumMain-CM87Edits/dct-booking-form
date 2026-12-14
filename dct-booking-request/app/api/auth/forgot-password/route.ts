@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findUserByEmail } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -122,9 +123,9 @@ async function sendPasswordResetEmail(params: {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readJsonBody<{ email?: unknown }>(request);
     const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json(

@@ -2,6 +2,7 @@
 
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { readJsonResponse } from "@/lib/http-json";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -37,11 +38,11 @@ function ResetPasswordForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, newPassword, password: newPassword }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await readJsonResponse<{ error?: string }>(res);
       setSubmitting(false);
 
       if (!res.ok) {
-        setError(data.error || "Unable to reset password. The link may have expired.");
+        setError(data?.error || "Unable to reset password. The link may have expired.");
         return;
       }
 

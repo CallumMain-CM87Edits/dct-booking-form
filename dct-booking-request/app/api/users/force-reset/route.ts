@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/auth";
 import { findUserById, updateUserPassword } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -131,8 +132,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const body = (await readJsonBody<{ userId?: unknown }>(request)) || {};
+    const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
 
     if (!userId) {
       return NextResponse.json(

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPassword, createSessionCookie } from "@/lib/auth";
 import { findUserByEmail } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body.password === "string" ? body.password : "";
+    const body = await readJsonBody<{ email?: unknown; password?: unknown }>(request);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
 
     if (!email || !password) {
       return NextResponse.json(

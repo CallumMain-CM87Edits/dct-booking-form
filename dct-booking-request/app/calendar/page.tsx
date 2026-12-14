@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookingSubmissionResult } from "@/types/booking";
 import { getStatusMeta } from "@/lib/utils";
+import { readJsonResponse } from "@/lib/http-json";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -28,16 +29,16 @@ export default function CalendarPage() {
     fetch("/api/bookings")
       .then(async (res) => {
         if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || "Failed to load calendar bookings.");
+          const err = await readJsonResponse<{ error?: string }>(res);
+          throw new Error(err?.error || "Failed to load calendar bookings.");
         }
-        return res.json();
+        return readJsonResponse<BookingSubmissionResult[] | { bookings?: BookingSubmissionResult[] }>(res);
       })
       .then((data) => {
         if (!active) return;
         const items: BookingSubmissionResult[] = Array.isArray(data)
           ? data
-          : Array.isArray(data.bookings)
+          : Array.isArray(data?.bookings)
           ? data.bookings
           : [];
         setBookings(items);

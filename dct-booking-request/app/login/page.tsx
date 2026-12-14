@@ -2,6 +2,7 @@
 
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { readJsonResponse } from "@/lib/http-json";
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -36,18 +37,18 @@ function LoginForm() {
 
       const contentType = res.headers.get("content-type") || "";
       const data = contentType.includes("application/json")
-        ? await res.json().catch(() => ({}))
-        : {};
+        ? await readJsonResponse<{ error?: string; mustChangePassword?: boolean; user?: { must_change_password?: number } }>(res)
+        : null;
 
       if (!res.ok) {
         setError(
-          data.error || `Sign-in failed (HTTP ${res.status}). Please try again.`
+          data?.error || `Sign-in failed (HTTP ${res.status}). Please try again.`
         );
         setSubmitting(false);
         return;
       }
 
-      if (data.mustChangePassword || data.user?.must_change_password) {
+      if (data?.mustChangePassword || data?.user?.must_change_password) {
         window.location.assign("/reset-password?forced=1");
         return;
       }

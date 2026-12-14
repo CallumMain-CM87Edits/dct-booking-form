@@ -70,15 +70,15 @@ export default function BulkBookingUpload({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csvText: rawCsv, mode: "validate" }),
       });
-      const data = await res.json();
+      const data = await readJsonResponse<{ error?: string; report?: BulkValidationReport }>(res);
       setLoading(false);
 
       if (!res.ok) {
-        setError(data.error || "Failed to verify CSV file.");
+        setError(data?.error || "Failed to verify CSV file.");
         return;
       }
 
-      setReport(data.report);
+      setReport(data?.report || null);
     } catch {
       setLoading(false);
       setError("Network error while verifying CSV file.");
@@ -109,17 +109,19 @@ export default function BulkBookingUpload({
           skipInvalid,
         }),
       });
-      const data = await res.json();
+      const data = await readJsonResponse<{ error?: string; report?: BulkValidationReport } & BulkImportResponse>(res);
       setLoading(false);
 
       if (!res.ok) {
-        setError(data.error || "Bulk import failed.");
-        if (data.report) setReport(data.report);
+        setError(data?.error || "Bulk import failed.");
+        if (data?.report) setReport(data.report);
         return;
       }
 
-      setImportResult(data);
-      setReport(data.report);
+      if (data) {
+        setImportResult(data);
+        setReport(data.report || null);
+      }
       if (onImportSuccess) onImportSuccess();
     } catch {
       setLoading(false);

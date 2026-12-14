@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserFromRequest, hashPassword, UserRole } from "@/lib/auth";
+import { readJsonBody } from "@/lib/http-json";
 import {
   listAllUsers,
   insertUser,
@@ -33,14 +34,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = await request.json();
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const role = body.role as UserRole;
+    const body = (await readJsonBody<{ email?: unknown; name?: unknown; role?: unknown; temporaryPassword?: unknown; password?: unknown }>(request)) || {};
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const role = body?.role as UserRole;
     const temporaryPassword =
-      typeof body.temporaryPassword === "string"
+      typeof body?.temporaryPassword === "string"
         ? body.temporaryPassword
-        : typeof body.password === "string"
+        : typeof body?.password === "string"
         ? body.password
         : "";
 
@@ -85,10 +86,10 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = await request.json();
-    const userId = typeof body.userId === "string" ? body.userId : "";
+    const body = (await readJsonBody<{ userId?: unknown; newPassword?: unknown }>(request)) || {};
+    const userId = typeof body?.userId === "string" ? body.userId : "";
     const newPassword =
-      typeof body.newPassword === "string" ? body.newPassword : "";
+      typeof body?.newPassword === "string" ? body.newPassword : "";
 
     if (!userId || newPassword.length < 8) {
       return NextResponse.json(

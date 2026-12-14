@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { readJsonResponse } from "@/lib/http-json";
 
 interface UserRecord {
   id: string;
@@ -29,15 +30,15 @@ export default function UsersManagementPage() {
   async function loadUsers() {
     try {
       const res = await fetch("/api/users");
-      const data = await res.json();
+      const data = await readJsonResponse<UserRecord[] | { error?: string; users?: UserRecord[] }>(res);
       if (!res.ok) {
-        setError(data.error || "Unable to load users.");
+        setError((!Array.isArray(data) && data?.error) || "Unable to load users.");
         setLoading(false);
         return;
       }
-      const list = Array.isArray(data)
+      const list: UserRecord[] = Array.isArray(data)
         ? data
-        : Array.isArray(data.users)
+        : Array.isArray(data?.users)
         ? data.users
         : [];
       setUsers(list);
@@ -68,16 +69,16 @@ export default function UsersManagementPage() {
           password: tempPassword,
         }),
       });
-      const data = await res.json();
+      const data = await readJsonResponse<{ error?: string; user?: { email?: string } }>(res);
       setCreatingSingle(false);
       if (!res.ok) {
-        setError(data.error || "Failed to create user.");
+        setError(data?.error || "Failed to create user.");
         return;
       }
       setName("");
       setEmail("");
       setTempPassword("");
-      setSuccessMsg(`Created user ${data.user?.email || email}.`);
+      setSuccessMsg(`Created user ${data?.user?.email || email}.`);
       await loadUsers();
     } catch {
       setCreatingSingle(false);
@@ -104,22 +105,22 @@ export default function UsersManagementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: target.id }),
       });
-      const data = await res.json();
+      const data = await readJsonResponse<{ error?: string; emailSent?: boolean; tempPassword?: string; emailWarning?: string | null }>(res);
       setResettingUserId(null);
 
       if (!res.ok) {
-        setError(data.error || "Failed to force password reset.");
+        setError(data?.error || "Failed to force password reset.");
         return;
       }
 
-      if (data.emailSent) {
+      if (data?.emailSent) {
         setSuccessMsg(
-          `Password reset for ${target.email} and notification email sent. Temporary password: ${data.tempPassword}`
+          `Password reset for ${target.email} and notification email sent. Temporary password: ${data.tempPassword || ""}`
         );
       } else {
         setSuccessMsg(
-          `Password reset in database for ${target.email} (Temporary password: ${data.tempPassword}), but email could not be sent${
-            data.emailWarning ? `: ${data.emailWarning}` : "."
+          `Password reset in database for ${target.email} (Temporary password: ${data?.tempPassword || ""}), but email could not be sent${
+            data?.emailWarning ? `: ${data.emailWarning}` : "."
           }`
         );
       }
@@ -139,9 +140,9 @@ export default function UsersManagementPage() {
       const res = await fetch(`/api/users?id=${encodeURIComponent(userId)}`, {
         method: "DELETE",
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await readJsonResponse<{ error?: string }>(res);
       if (!res.ok) {
-        setError(data.error || "Failed to delete user.");
+        setError(data?.error || "Failed to delete user.");
         return;
       }
       setSuccessMsg(`Removed ${userEmail}.`);

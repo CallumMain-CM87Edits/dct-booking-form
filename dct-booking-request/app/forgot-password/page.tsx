@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { readJsonResponse } from "@/lib/http-json";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -22,11 +23,11 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email: email.trim().toLowerCase() }),
       });
 
-      const data = await res.json().catch(() => ({}));
+      const data = await readJsonResponse<{ error?: string }>(res);
       setSubmitting(false);
 
       if (!res.ok) {
-        setError(data.error || "Unable to process password reset request.");
+        setError(data?.error || "Unable to process password reset request.");
         return;
       }
 

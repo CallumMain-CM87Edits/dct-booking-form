@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserFromRequest, UserRole } from "@/lib/auth";
 import { findUserByEmail, insertUser } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
@@ -61,10 +62,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Admin access required." }, { status: 403 });
     }
 
-    const body = await request.json();
-    const rawUsers = Array.isArray(body.users) ? body.users : [];
+    const body = (await readJsonBody<{ users?: unknown; sharedTempPassword?: unknown }>(request)) || {};
+    const rawUsers = Array.isArray(body?.users) ? body.users : [];
     const sharedTempPassword =
-      typeof body.sharedTempPassword === "string"
+      typeof body?.sharedTempPassword === "string"
         ? body.sharedTempPassword.trim()
         : "";
 
