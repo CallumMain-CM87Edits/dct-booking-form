@@ -1,9 +1,8 @@
 :root {
   /* Fonts: Google Fonts Barlow Condensed (Display) + Figtree (Body/UI) */
-  --font-sans: var(--font-figtree), -apple-system, BlinkMacSystemFont, "Segoe UI",
+  --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, sans-serif;
-  --font-display: var(--font-display), "Barlow Condensed", "Arial Narrow",
-    sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", monospace;
 
