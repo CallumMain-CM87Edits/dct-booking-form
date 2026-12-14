@@ -175,8 +175,8 @@ export default function CalendarPage() {
         setSelectedDiaryEvent(null);
       }
       setStatusNotice(`Removed "${item.title}" from the diary.`);
-    } catch {
-      setDeletingDiaryId(false);
+  } catch {
+      setDeletingDiaryId(null);
       setError("Network error while removing diary item.");
     }
   };
