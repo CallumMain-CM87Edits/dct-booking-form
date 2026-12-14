@@ -84,8 +84,8 @@ export default function BookingDetailPage() {
     ? decodeURIComponent(params.reference)
     : "";
 
-  const [user, setUser] = useState<SessionUser null |>(null);
-  const [booking, setBooking] = useState<BookingSubmissionResult null |>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [booking, setBooking] = useState<BookingSubmissionResult | null>(null);
   const [staffUsers, setStaffUsers] = useState<AssignedStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -640,7 +640,7 @@ export default function BookingDetailPage() {
                     cursor: actionBusy ? "not-allowed" : "pointer",
                   }}
                 >
-                  <IconCheck/>
+                  <IconCheck />
                   <span>Approve</span>
                 </button>
               )}
@@ -664,7 +664,7 @@ export default function BookingDetailPage() {
                     cursor: actionBusy ? "not-allowed" : "pointer",
                   }}
                 >
-                  <IconX/>
+                  <IconX />
                   <span>Reject</span>
                 </button>
               )}
@@ -904,7 +904,7 @@ export default function BookingDetailPage() {
                 cursor: "pointer",
               }}
             >
-              <IconEdit/>
+              <IconEdit />
               <span>{showAmendForm ? "Close Amend Form" : "Amend Booking"}</span>
             </button>
 
@@ -943,7 +943,7 @@ export default function BookingDetailPage() {
                 cursor: actionBusy ? "not-allowed" : "pointer",
               }}
             >
-              <IconPause/>
+              <IconPause />
               <span>Postpone (+6 Months)</span>
             </button>
 
@@ -968,7 +968,7 @@ export default function BookingDetailPage() {
                     : "pointer",
               }}
             >
-              <IconX/>
+              <IconX />
               <span>Cancel Booking</span>
             </button>
           </div>
@@ -1280,7 +1280,7 @@ export default function BookingDetailPage() {
                 <input
                   id="frameio-url"
                   type="url"
-                  placeholder="[https://app.frame.io/](https://app.frame.io/)..."
+                  placeholder="https://app.frame.io/..."
                   value={frameioUrl}
                   onChange={(e) => setFrameioUrl(e.target.value)}
                   style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}

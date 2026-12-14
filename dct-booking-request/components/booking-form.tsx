@@ -70,7 +70,7 @@ function getUkLocalIsoDate(daysAhead = 0): string {
 }
 
 export function BookingForm() {
-  const [submission, setSubmission] = useState<BookingSubmissionResult null |>(null);
+  const [submission, setSubmission] = useState<BookingSubmissionResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -455,7 +455,9 @@ export function BookingForm() {
 
   if (submission) {
     return (
-      <BookingSuccess data="{submission}" onReset="{()"> {
+      <BookingSuccess
+        data={submission}
+        onReset={() => {
           reset();
           setAiPrompt("");
           setAiAppliedSummary(null);
@@ -476,7 +478,6 @@ export function BookingForm() {
         </p>
       </div>
 
-      {/* Quick Brief Intake Strip */}
       <section className={styles.intakeBar}>
         <div className={styles.intakeHeader}>
           <h2 className={styles.intakeTitle}>Auto-Fill from Brief</h2>
@@ -538,7 +539,6 @@ export function BookingForm() {
         </div>
       )}
 
-      {/* SECTION 1: Editorial / Commercial Scope & Series */}
       <section className={styles.deskSection}>
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>1. Production Brief &amp; Series</h2>
@@ -702,7 +702,6 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* SECTION 2: Schedule & Location */}
       <section className={styles.deskSection}>
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>2. Schedule &amp; Location</h2>
@@ -866,8 +865,13 @@ export function BookingForm() {
               <label htmlFor="field-locationAddress" className={styles.label}>
                 Shoot Address / Venue Search <span className={styles.required} aria-hidden="true">*</span>
               </label>
-              <Controller control="{control}" field name="locationAddress" render="{({"> (
-                  <LocationSearch address, initialAddress="{field.value}" lat, lon onSelectLocation="{({"> {
+              <Controller
+                name="locationAddress"
+                control={control}
+                render={({ field }) => (
+                  <LocationSearch
+                    initialAddress={field.value}
+                    onSelectLocation={({ address, lat, lon }) => {
                       setValue("locationAddress", address, { shouldValidate: true });
                       if (lat !== undefined) setValue("locationLatitude", lat);
                       if (lon !== undefined) setValue("locationLongitude", lon);
@@ -884,7 +888,6 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* SECTION 3: Crew, Deliverables & Logistics */}
       <section className={styles.deskSection}>
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>3. Crew &amp; Deliverables</h2>
@@ -954,7 +957,6 @@ export function BookingForm() {
         </div>
       </section>
 
-      {/* SECTION 4: Optional Links & Pre-Production Transcripts */}
       <details className={styles.optionalDetails}>
         <summary className={styles.optionalSummary}>
           <span>4. Reference Links &amp; Meeting Transcripts</span>
@@ -970,7 +972,7 @@ export function BookingForm() {
               <input
                 id="field-staffMasterUrl"
                 type="url"
-                placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
+                placeholder="https://dcthomson.sharepoint.com/..."
                 aria-invalid={!!errors.staffMasterUrl}
                 {...register("staffMasterUrl")}
                 className={`${styles.input} ${errors.staffMasterUrl ? styles.inputError : ""}`}
@@ -987,7 +989,7 @@ export function BookingForm() {
               <input
                 id="field-meetingTranscriptUrl"
                 type="url"
-                placeholder="[https://dcthomson.sharepoint.com/](https://dcthomson.sharepoint.com/)..."
+                placeholder="https://dcthomson.sharepoint.com/..."
                 aria-invalid={!!errors.meetingTranscriptUrl}
                 {...register("meetingTranscriptUrl")}
                 className={`${styles.input} ${errors.meetingTranscriptUrl ? styles.inputError : ""}`}
@@ -1017,7 +1019,6 @@ export function BookingForm() {
         </div>
       </details>
 
-      {/* Submission Actions */}
       <div className={styles.actions}>
         <button
           type="button"
