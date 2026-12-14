@@ -14,6 +14,17 @@ interface SessionUser {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+function parseStartTimeMinutes(timeRange?: string | null): number {
+  if (!timeRange) return 24 * 60;
+  const startPart = (timeRange.split("-")[0] || "").trim();
+  const match = startPart.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return 24 * 60;
+  const hours = Number(match[1]);
+  const mins = Number(match[2]);
+  if (Number.isNaN(hours) || Number.isNaN(mins)) return 24 * 60;
+  return hours * 60 + mins;
+}
+
 function toIsoDate(year: number, monthZeroIndexed: number, day: number): string {
   const y = String(year);
   const m = String(monthZeroIndexed + 1).padStart(2, "0");
@@ -252,6 +263,16 @@ export default function CalendarPage() {
           map[cell.isoDate].push(b);
         }
       }
+    }
+    for (const dayKey of Object.keys(map)) {
+      map[dayKey].sort((a, b) => {
+        const minA = parseStartTimeMinutes(a.timeRange);
+        const minB = parseStartTimeMinutes(b.timeRange);
+        if (minA !== minB) return minA - minB;
+        const rangeCmp = (a.timeRange || "").localeCompare(b.timeRange || "");
+        if (rangeCmp !== 0) return rangeCmp;
+        return (a.reference || "").localeCompare(b.reference || "");
+      });
     }
     return map;
   }, [bookings, calendarCells, showRejected]);

@@ -6,7 +6,9 @@ import {
   insertUser,
   deleteUserById,
   updateUserPassword,
+  updateUserRole,
   findUserByEmail,
+  findUserById,
 } from "@/lib/db";
 
 export const runtime = "edge";
@@ -86,24 +88,71 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = (await readJsonBody<{ userId?: unknown; newPassword?: unknown }>(request)) || {};
-    const userId = typeof body?.userId === "string" ? body.userId : "";
+    const body =
+      (await readJsonBody<{
+        userId?: unknown;
+        role?: unknown;
+        newPassword?: unknown;
+      }>(request)) || {};
+    const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
+    const nextRole =
+      typeof body?.role === "string"
+        ? (body.role.trim().toUpperCase() as UserRole)
+        : undefined;
     const newPassword =
       typeof body?.newPassword === "string" ? body.newPassword : "";
 
-    if (!userId || newPassword.length < 8) {
+    if (!userId) {
       return NextResponse.json(
-        { error: "User ID and a new password (min 8 chars) are required." },
+        { error: "User ID is required." },
         { status: 400 }
       );
     }
 
-    const passwordHash = await hashPassword(newPassword);
-    await updateUserPassword(userId, passwordHash, 1);
+    const target = await findUserById(userId);
+    if (!target) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
 
-    return NextResponse.json({ success: true }, { status: 200 });
+    if (nextRole !== undefined) {
+      if (!VALID_ROLES.includes(nextRole)) {
+        return NextResponse.json(
+          { error: "Role must be one of ADMIN, AV_STAFF, or BOOKING." },
+          { status: 400 }
+        );
+      }
+      if (userId === user.id && nextRole !== "ADMIN") {
+        return NextResponse.json(
+          { error: "You cannot demote your own active ADMIN account." },
+          { status: 400 }
+        );
+      }
+      await updateUserRole(userId, nextRole);
+    }
+
+    if (newPassword) {
+      if (newPassword.length < 8) {
+        return NextResponse.json(
+          { error: "New password must be at least 8 characters." },
+          { status: 400 }
+        );
+      }
+      const passwordHash = await hashPassword(newPassword);
+      await updateUserPassword(userId, passwordHash, 1);
+    }
+
+    if (nextRole === undefined && !newPassword) {
+      return NextResponse.json(
+        { error: "No valid update fields provided." },
+        { status: 400 }
+      );
+    }
+
+    const users = await listAllUsers();
+    const updatedUser = users.find((u) => u.id === userId) || null;
+    return NextResponse.json({ success: true, user: updatedUser, users }, { status: 200 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to reset password.";
+    const message = err instanceof Error ? err.message : "Failed to update user.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -52,28 +52,48 @@ export function LocationSearch({
   }, []);
 
   useEffect(() => {
-    if (!query || query.length < 3) {
+    if (!query || query.trim().length < 2) {
       setResults([]);
+      if (!query.trim()) setIsOpen(false);
       return;
+    }
+
+    if (userTyped) {
+      setIsOpen(true);
     }
 
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-            query
-          )}&countrycodes=gb&limit=5`
+        const gbResponse = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(
+            query.trim()
+          )}&countrycodes=gb&limit=6`
         );
-        if (response.ok) {
-          const data = (await response.json()) as SearchResult[];
-          setResults(data);
+        let data: SearchResult[] = [];
+        if (gbResponse.ok) {
+          data = (await gbResponse.json()) as SearchResult[];
+        }
+        if (!Array.isArray(data) || data.length === 0) {
+          const fallbackRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(
+              query.trim()
+            )}&limit=6`
+          );
+          if (fallbackRes.ok) {
+            data = (await fallbackRes.json()) as SearchResult[];
+          }
+        }
 
-          if (userTyped) {
-            setIsOpen(true);
-          } else if (data.length > 0) {
-            const lat = parseFloat(data[0].lat);
-            const lon = parseFloat(data[0].lon);
+        const safeList = Array.isArray(data) ? data : [];
+        setResults(safeList);
+
+        if (userTyped) {
+          setIsOpen(true);
+        } else if (safeList.length > 0) {
+          const lat = parseFloat(safeList[0].lat);
+          const lon = parseFloat(safeList[0].lon);
+          if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
             setCoordinates({ lat, lon });
             onSelectLocation({
               address: query,
@@ -84,10 +104,11 @@ export function LocationSearch({
         }
       } catch {
         setResults([]);
+        if (userTyped) setIsOpen(true);
       } finally {
         setLoading(false);
       }
-    }, 350);
+    }, 220);
 
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,12 +120,16 @@ export function LocationSearch({
     setIsOpen(false);
     const lat = parseFloat(item.lat);
     const lon = parseFloat(item.lon);
-    setCoordinates({ lat, lon });
-    onSelectLocation({
-      address: item.display_name,
-      lat,
-      lon,
-    });
+    if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+      setCoordinates({ lat, lon });
+      onSelectLocation({
+        address: item.display_name,
+        lat,
+        lon,
+      });
+    } else {
+      onSelectLocation({ address: item.display_name });
+    }
   };
 
   return (
@@ -112,30 +137,58 @@ export function LocationSearch({
       <div className={styles.searchRow}>
         <input
           type="text"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-autocomplete="list"
           className={styles.searchInput}
           placeholder="Search street, postcode or venue name..."
           value={query}
+          onFocus={() => {
+            if (query.trim().length >= 2) {
+              setIsOpen(true);
+            }
+          }}
           onChange={(e) => {
+            const val = e.target.value;
             setUserTyped(true);
-            setQuery(e.target.value);
-            onSelectLocation({ address: e.target.value });
+            setQuery(val);
+            if (val.trim().length >= 2) {
+              setIsOpen(true);
+            }
+            onSelectLocation({ address: val });
           }}
           style={error ? { borderColor: "var(--color-error)" } : {}}
         />
         {loading && <span className={styles.spinner}>Searching...</span>}
       </div>
 
-      {isOpen && results.length > 0 && (
-        <ul className={styles.dropdown}>
-          {results.map((item) => (
+      {isOpen && query.trim().length >= 2 && (
+        <ul role="listbox" className={styles.dropdown}>
+          {results.length > 0 ? (
+            results.map((item) => (
+              <li
+                key={item.place_id}
+                role="option"
+                aria-selected={false}
+                className={styles.dropdownItem}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleSelect(item);
+                }}
+              >
+                {item.display_name}
+              </li>
+            ))
+          ) : (
             <li
-              key={item.place_id}
               className={styles.dropdownItem}
-              onClick={() => handleSelect(item)}
+              style={{ color: "var(--color-text-subtle)", cursor: "default" }}
             >
-              {item.display_name}
+              {loading
+                ? "Searching locations..."
+                : `No matching places found — keep typing or use "${query.trim()}" directly.`}
             </li>
-          ))}
+          )}
         </ul>
       )}
 
