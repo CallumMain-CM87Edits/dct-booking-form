@@ -34,6 +34,14 @@ interface BookingDetailApiResponse {
   staffUsers?: AssignedStaffMember[];
 }
 
+function buildMemberSlugFromCompany(companyName: string): string {
+  const clean = companyName.trim().toLowerCase();
+  if (!clean) return "";
+  return clean
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 interface BookingPatchApiResponse {
   error?: string;
   booking?: BookingSubmissionResult;
@@ -790,7 +798,31 @@ export default function BookingDetailPage() {
               Company
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
-              {booking.companyName || "—"}
+              {booking.companyName ? (() => {
+                const matchedMember = membersList.find(
+                  (m: MemberRecord) =>
+                    m.companyName.trim().toLowerCase() ===
+                    booking.companyName!.trim().toLowerCase()
+                );
+                const targetSlug =
+                  matchedMember?.slug ||
+                  buildMemberSlugFromCompany(booking.companyName!);
+                return targetSlug ? (
+                  <a
+                    href={`/members/${encodeURIComponent(targetSlug)}`}
+                    style={{
+                      color: "var(--color-primary)",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    {booking.companyName}
+                  </a>
+                ) : (
+                  booking.companyName
+                );
+              })() : (
+                "—"
+              )}
             </div>
           </div>
 

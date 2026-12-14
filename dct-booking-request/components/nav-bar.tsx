@@ -52,6 +52,15 @@ export function NavBar() {
     router.refresh();
   };
 
+  const navLinks = [
+    { href: "/", label: "Dashboard" },
+    { href: "/new", label: "New Request" },
+    { href: "/calendar", label: "Calendar" },
+    { href: "/admin", label: "Booking Queue" },
+    { href: "/members", label: "Member Hub" },
+    { href: "/archive", label: "Event Archive" },
+  ];
+
   return (
     <header
       style={{
@@ -66,206 +75,201 @@ export function NavBar() {
         style={{
           maxWidth: "1260px",
           margin: "0 auto",
-          minHeight: "52px",
+          minHeight: "54px",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          flexWrap: "wrap",
           gap: "16px",
-          padding: "8px 28px",
-        }}
-      >
-      <Link
-        href="/"
-        aria-label="Energy Video Production System — Home Dashboard"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "12px",
-          textDecoration: "none",
-          color: "var(--color-text-main)",
-        }}
-      >
-        <img
-          src="/brand-logo.svg"
-          alt=""
-          aria-hidden="true"
-          className="brand-logo"
-        />
-        <span style={{ fontSize: "14px", fontWeight: 600, whiteSpace: "nowrap" }}>
-          Energy Video Production System
-        </span>
-      </Link>
-
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "12px",
+          padding: "8px 24px",
           flexWrap: "wrap",
-          flexShrink: 0,
         }}
       >
-        {user && (
-          <nav
-            aria-label="Primary navigation"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "14px",
-              fontSize: "13px",
-              fontWeight: 600,
-              flexWrap: "nowrap",
-            }}
-          >
-            <Link
-              href="/"
-              aria-current={pathname === "/" ? "page" : undefined}
-              style={{
-                color: pathname === "/" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/new"
-              aria-current={pathname === "/new" ? "page" : undefined}
-              style={{
-                color: pathname === "/new" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/new" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              New Request
-            </Link>
-            <Link
-              href="/calendar"
-              aria-current={pathname === "/calendar" ? "page" : undefined}
-              style={{
-                color: pathname === "/calendar" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/calendar" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Calendar
-            </Link>
-            <Link
-              href="/admin"
-              aria-current={pathname === "/admin" ? "page" : undefined}
-              style={{
-                color: pathname === "/admin" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/admin" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Booking Queue
-            </Link>
-            <Link
-              href="/members"
-              aria-current={pathname === "/members" || pathname.startsWith("/members/") ? "page" : undefined}
-              style={{
-                color: pathname === "/members" || pathname.startsWith("/members/") ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/members" || pathname.startsWith("/members/") ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Member Hub
-            </Link>
-            <Link
-              href="/archive"
-              aria-current={pathname === "/archive" ? "page" : undefined}
-              style={{
-                color: pathname === "/archive" ? "var(--color-primary)" : "var(--color-text-main)",
-                textDecoration: pathname === "/archive" ? "underline" : "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Event Archive
-            </Link>
-            {user.role === "ADMIN" && (
-              <Link
-                href="/users"
-                aria-current={pathname === "/users" ? "page" : undefined}
-                style={{
-                  color: pathname === "/users" ? "var(--color-primary)" : "var(--color-text-main)",
-                  textDecoration: pathname === "/users" ? "underline" : "none",
-                }}
-              >
-                Manage Users
-              </Link>
-            )}
-            <a
-              href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                padding: "4px 10px",
-                borderRadius: "4px",
-                backgroundColor: "var(--color-primary)",
-                color: theme === "dark" ? "#0f141a" : "#ffffff",
-                textDecoration: "none",
-                fontSize: "12px",
-                fontWeight: 600,
-              }}
-            >
-              Book Travel
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-          </nav>
-        )}
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+        <Link
+          href="/"
+          aria-label="Energy Video Production System — Home Dashboard"
           style={{
-            background: "var(--color-bg-subtle)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "4px",
-            padding: "4px 10px",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "10px",
+            textDecoration: "none",
             color: "var(--color-text-main)",
+            flexShrink: 0,
           }}
         >
-          {theme === "dark" ? " Light" : " Dark"}
-        </button>
+          <img
+            src="/brand-logo.svg"
+            alt=""
+            aria-hidden="true"
+            className="brand-logo"
+          />
+          <span
+            style={{
+              fontSize: "14px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}
+          >
+            Energy Video Production System
+          </span>
+        </Link>
 
-        {user && (
-          <>
-            <span
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          {user && (
+            <nav
+              aria-label="Primary navigation"
               style={{
-                fontSize: "11px",
-                padding: "2px 8px",
-                borderRadius: "3px",
-                backgroundColor: "var(--color-primary-light)",
-                color: "var(--color-primary)",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                fontSize: "13px",
                 fontWeight: 600,
+                flexWrap: "wrap",
               }}
             >
-              {user.name} ({user.role.replace("_", " ")})
-            </span>
+              {navLinks.map((item) => {
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    style={{
+                      padding: "4px 7px",
+                      borderRadius: "4px",
+                      color: isActive
+                        ? "var(--color-primary)"
+                        : "var(--color-text-main)",
+                      backgroundColor: isActive
+                        ? "var(--color-primary-light)"
+                        : "transparent",
+                      textDecoration: "none",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/users"
+                  aria-current={pathname === "/users" ? "page" : undefined}
+                  style={{
+                    padding: "4px 7px",
+                    borderRadius: "4px",
+                    color:
+                      pathname === "/users"
+                        ? "var(--color-primary)"
+                        : "var(--color-text-main)",
+                    backgroundColor:
+                      pathname === "/users"
+                        ? "var(--color-primary-light)"
+                        : "transparent",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Manage Users
+                </Link>
+              )}
+
+              <a
+                href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "4px",
+                  backgroundColor: "var(--color-primary)",
+                  color: theme === "dark" ? "#0f141a" : "#ffffff",
+                  textDecoration: "none",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Book Travel
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            </nav>
+          )}
+
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              paddingLeft: user ? "10px" : "0",
+              borderLeft: user ? "1px solid var(--color-border)" : "none",
+            }}
+          >
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
               style={{
-                background: "transparent",
+                background: "var(--color-bg-subtle)",
                 border: "1px solid var(--color-border)",
                 borderRadius: "4px",
-                padding: "4px 10px",
+                padding: "4px 9px",
                 fontSize: "12px",
+                fontWeight: 600,
                 cursor: "pointer",
-                color: "var(--color-text-subtle)",
+                color: "var(--color-text-main)",
+                whiteSpace: "nowrap",
               }}
             >
-              Sign Out
+              {theme === "dark" ? "Light" : "Dark"}
             </button>
-          </>
-        )}
-      </div>
+
+            {user && (
+              <>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    padding: "3px 8px",
+                    borderRadius: "4px",
+                    backgroundColor: "var(--color-primary-light)",
+                    color: "var(--color-primary)",
+                    fontWeight: 600,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {user.name} ({user.role.replace("_", " ")})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  style={{
+                    background: "var(--color-bg-card)",
+                    border: "1px solid var(--color-border)",
+                    borderRadius: "4px",
+                    padding: "4px 9px",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    color: "var(--color-text-subtle)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Sign Out
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </header>
   );
