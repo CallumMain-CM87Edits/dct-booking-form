@@ -111,14 +111,6 @@ export default function BookingDetailPage() {
   >([]);
 
   const [showAmendForm, setShowAmendForm] = useState(false);
-  const [editDate, setEditDate] = useState("");
-  const [editEndDate, setEditEndDate] = useState("");
-  const [editStartTime, setEditStartTime] = useState("09:00");
-  const [editEndTime, setEditEndTime] = useState("17:00");
-  const [editLocationMode, setEditLocationMode] = useState("Physical Location");
-  const [editLocationAddress, setEditLocationAddress] = useState("");
-  const [changeReason, setChangeReason] = useState("");
-  const [scheduleSaving, setScheduleSaving] = useState(false);
   const [amendDate, setAmendDate] = useState("");
   const [amendEndDate, setAmendEndDate] = useState("");
   const [amendTimeRange, setAmendTimeRange] = useState("");
@@ -146,15 +138,6 @@ export default function BookingDetailPage() {
     setAmendLocationAddress(b.locationAddress || "");
     setAmendDetails(b.bookingDetails || "");
     setAmendNotes(b.notes || "");
-
-    const parts = (b.timeRange || "").split("-").map((s) => s.trim());
-    setEditDate(b.date || "");
-    setEditEndDate(b.endDate || b.date || "");
-    setEditStartTime(parts[0] && /^\d{1,2}:\d{2}$/.test(parts[0]) ? parts[0].padStart(5, "0") : "09:00");
-    setEditEndTime(parts[1] && /^\d{1,2}:\d{2}$/.test(parts[1]) ? parts[1].padStart(5, "0") : "17:00");
-    setEditLocationMode(b.locationMode || "Physical Location");
-    setEditLocationAddress(b.locationAddress || "");
-    setChangeReason("");
   };
 
   useEffect(() => {
@@ -413,71 +396,6 @@ export default function BookingDetailPage() {
     }
   };
 
-  const handleScheduleOrLocationSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!booking) return;
-    setScheduleSaving(true);
-    setError(null);
-    setSuccessMsg(null);
-
-    const formattedTimeRange = `${editStartTime} - ${editEndTime}`;
-    const isAdminUser = user?.role === "ADMIN";
-
-    try {
-      const res = await fetch(
-        `/api/bookings/${encodeURIComponent(booking.reference)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            isAdminUser
-              ? {
-                  adminScheduleUpdate: true,
-                  date: editDate,
-                  endDate: editEndDate || editDate,
-                  timeRange: formattedTimeRange,
-                  locationMode: editLocationMode,
-                  locationAddress: editLocationAddress,
-                }
-              : {
-                  requestChangeToPending: true,
-                  date: editDate,
-                  endDate: editEndDate || editDate,
-                  timeRange: formattedTimeRange,
-                  locationMode: editLocationMode,
-                  locationAddress: editLocationAddress,
-                  reason: changeReason,
-                }
-          ),
-        }
-      );
-
-      const data = (await res.json()) as BookingPatchApiResponse;
-      setScheduleSaving(false);
-
-      if (!res.ok || !data.booking) {
-        setError(
-          data.error ||
-            (isAdminUser
-              ? "Failed to update location and time."
-              : "Failed to submit change request.")
-        );
-        return;
-      }
-
-      setBooking(data.booking);
-      syncFormState(data.booking);
-      setSuccessMsg(
-        isAdminUser
-          ? "Location and time updated."
-          : "Change submitted — booking status moved to Pending for Admin approval."
-      );
-    } catch {
-      setScheduleSaving(false);
-      setError("Network error while saving schedule/location update.");
-    }
-  };
-
   const handleSaveChanges = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!booking) return;
@@ -599,23 +517,6 @@ export default function BookingDetailPage() {
 
   const statusMeta = getStatusMeta(booking.status);
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
-  const isPastEvent = (() => {
-    const rawDay = (booking.endDate || booking.date || "").split("T")[0].trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) return false;
-    const [y, m, d] = rawDay.split("-").map(Number);
-    let endHour = 23;
-    let endMin = 59;
-    if (booking.timeRange && booking.timeRange.includes("-")) {
-      const right = booking.timeRange.split("-")[1]?.trim() || "";
-      const tm = right.match(/^(\d{1,2}):(\d{2})$/);
-      if (tm) {
-        endHour = Math.min(23, Math.max(0, Number(tm[1])));
-        endMin = Math.min(59, Math.max(0, Number(tm[2])));
-      }
-    }
-    const endLocal = new Date(y, m - 1, d, endHour, endMin, 59, 999).getTime();
-    return Date.now() > endLocal;
-  })();
   const isEfwd = booking.brand === "E-FWD";
   const postponedPreviewDate = formatDisplayDate(
     getFirstMondayOfNextMonthIsoDate(booking.date)
@@ -713,7 +614,7 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-          {isStaffOrAdmin && !isPastEvent && (
+          {isStaffOrAdmin && (
             <div
               style={{
                 display: "inline-flex",
@@ -954,6 +855,82 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
+        {(() => {
+          const activeFrameUrl = (booking.frameioUrl || "").trim();
+          if (!activeFrameUrl) return null;
+          const safeFrameHref = /^https?:\/\//i.test(activeFrameUrl)
+            ? activeFrameUrl
+            : `https://${activeFrameUrl}`;
+          return (
+            <div
+              role="region"
+              aria-label="Frame.io Direct Review Link"
+              style={{
+                padding: "14px 16px",
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: "var(--color-primary-light)",
+                border: "1px solid var(--color-primary)",
+                borderLeft: "4px solid var(--color-primary)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                marginBottom: booking.notes ? "12px" : 0,
+              }}
+            >
+              <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: "var(--color-primary)",
+                    marginBottom: "2px",
+                  }}
+                >
+                  Frame.io Direct Review Link
+                </div>
+                <a
+                  href={safeFrameHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: "var(--color-text-main)",
+                    textDecoration: "underline",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {safeFrameHref}
+                </a>
+              </div>
+              <a
+                href={safeFrameHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "8px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Open Frame.io Review
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            </div>
+          );
+        })()}
+
         {booking.notes && (
           <div
             style={{
@@ -971,195 +948,273 @@ export default function BookingDetailPage() {
         )}
       </div>
 
-      <form
-        onSubmit={handleScheduleOrLocationSave}
-        style={{
-          backgroundColor: "var(--color-bg-card)",
-          border: "1px solid var(--color-border)",
-          borderRadius: "var(--radius-md)",
-          padding: "20px",
-          marginBottom: "20px",
-          boxShadow: "var(--shadow-card)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "14px",
-        }}
-      >
+      {canManageBooking && (
         <div
           style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "8px",
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-md)",
+            padding: "20px",
+            marginBottom: "20px",
+            boxShadow: "var(--shadow-card)",
           }}
         >
-          <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>
-            Location &amp; Schedule
+          <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: "0 0 4px" }}>
+            Manage Booking Request
           </h2>
-          <span
+          <p
             style={{
-              fontSize: "12px",
-              fontWeight: 600,
-              color: "var(--color-text-subtle)",
-            }}
-          >
-            {user?.role === "ADMIN"
-              ? "Admin: Changes apply immediately"
-              : "Submitting changes moves booking to Pending for Admin approval"}
-          </span>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-            gap: "12px",
-          }}
-        >
-          <div>
-            <label htmlFor="schedule-date" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              Date
-            </label>
-            <input
-              id="schedule-date"
-              type="date"
-              required
-              value={editDate}
-              onChange={(e) => {
-                setEditDate(e.target.value);
-                if (!editEndDate || editEndDate < e.target.value) {
-                  setEditEndDate(e.target.value);
-                }
-              }}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="schedule-end-date" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              End Date
-            </label>
-            <input
-              id="schedule-end-date"
-              type="date"
-              min={editDate}
-              value={editEndDate}
-              onChange={(e) => setEditEndDate(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="schedule-start-time" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              Start Time
-            </label>
-            <input
-              id="schedule-start-time"
-              type="time"
-              required
-              value={editStartTime}
-              onChange={(e) => setEditStartTime(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="schedule-end-time" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              End Time
-            </label>
-            <input
-              id="schedule-end-time"
-              type="time"
-              required
-              value={editEndTime}
-              onChange={(e) => setEditEndTime(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: "12px",
-          }}
-        >
-          <div>
-            <label htmlFor="schedule-location-mode" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              Location Type
-            </label>
-            <select
-              id="schedule-location-mode"
-              value={editLocationMode}
-              onChange={(e) => setEditLocationMode(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            >
-              <option value="Physical Location">Physical Location</option>
-              <option value="Aberdeen Studio">Aberdeen Studio</option>
-              <option value="Dundee Studio">Dundee Studio</option>
-              <option value="Fleet Street">Fleet Street</option>
-              <option value="Riverside/Zencastr">Riverside/Zencastr</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="schedule-location-address" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              Location / Venue
-            </label>
-            <input
-              id="schedule-location-address"
-              type="text"
-              placeholder="Venue, studio, or address..."
-              value={editLocationAddress}
-              onChange={(e) => setEditLocationAddress(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-        </div>
-
-        {user?.role !== "ADMIN" && (
-          <div>
-            <label htmlFor="schedule-change-reason" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
-              Reason for Change (Optional)
-            </label>
-            <input
-              id="schedule-change-reason"
-              type="text"
-              placeholder="Briefly note why the date, time, or location is changing..."
-              value={changeReason}
-              onChange={(e) => setChangeReason(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-            />
-          </div>
-        )}
-
-        <div>
-          <button
-            type="submit"
-            disabled={scheduleSaving}
-            style={{
-              padding: "9px 18px",
-              borderRadius: "var(--radius-sm)",
-              border: "none",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
               fontSize: "13px",
-              fontWeight: 700,
-              cursor: scheduleSaving ? "not-allowed" : "pointer",
+              color: "var(--color-text-subtle)",
+              margin: "0 0 14px",
             }}
           >
-            {scheduleSaving
-              ? user?.role === "ADMIN"
-                ? "Updating..."
-                : "Submitting Change..."
-              : user?.role === "ADMIN"
-              ? "Save Location & Time"
-              : "Submit Change"}
-          </button>
+            Amend details, postpone this booking to the first Monday of next month ({" "}
+            <strong>{postponedPreviewDate}</strong>), or cancel the request.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px",
+              alignItems: "center",
+              marginBottom: showAmendForm ? "16px" : 0,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowAmendForm((prev) => !prev)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "8px 14px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-border-strong)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <IconEdit />
+              <span>{showAmendForm ? "Close Amend Form" : "Amend Booking"}</span>
+            </button>
+
+            <input
+              type="text"
+              placeholder="Optional reason for postponing or cancelling..."
+              value={actionReason}
+              onChange={(e) => setActionReason(e.target.value)}
+              style={{
+                flex: "1 1 220px",
+                minWidth: 0,
+                padding: "8px 10px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-border-strong)",
+                backgroundColor: "#ffffff",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => handleRequesterAction("postpone")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "8px 14px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--status-postponed-border)",
+                backgroundColor: "var(--status-postponed-bg)",
+                color: "var(--status-postponed-text)",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor: actionBusy ? "not-allowed" : "pointer",
+              }}
+            >
+              <IconPause />
+              <span>Postpone to 1st Monday Next Month</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={actionBusy || booking.status === "Rejected"}
+              onClick={() => handleRequesterAction("cancel")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "8px 14px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--status-rejected-border)",
+                backgroundColor: "var(--status-rejected-bg)",
+                color: "var(--status-rejected-text)",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor:
+                  actionBusy || booking.status === "Rejected"
+                    ? "not-allowed"
+                    : "pointer",
+              }}
+            >
+              <IconX />
+              <span>Cancel Booking</span>
+            </button>
+          </div>
+
+          {showAmendForm && (
+            <form
+              onSubmit={handleAmendSubmit}
+              style={{
+                paddingTop: "16px",
+                borderTop: "1px solid var(--color-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <label htmlFor="amend-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Start Date
+                  </label>
+                  <input
+                    id="amend-date"
+                    type="date"
+                    required
+                    value={amendDate}
+                    onChange={(e) => setAmendDate(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="amend-end-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    End Date
+                  </label>
+                  <input
+                    id="amend-end-date"
+                    type="date"
+                    value={amendEndDate}
+                    onChange={(e) => setAmendEndDate(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="amend-time" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Time Range
+                  </label>
+                  <input
+                    id="amend-time"
+                    type="text"
+                    required
+                    value={amendTimeRange}
+                    onChange={(e) => setAmendTimeRange(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <label htmlFor="amend-loc-mode" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Location Mode
+                  </label>
+                  <select
+                    id="amend-loc-mode"
+                    value={amendLocationMode}
+                    onChange={(e) => setAmendLocationMode(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  >
+                    <option value="Physical Location">Physical Location</option>
+                    <option value="Online Only">Online Only</option>
+                  </select>
+                </div>
+
+                {amendLocationMode !== "Online Only" && (
+                  <div>
+                    <label htmlFor="amend-loc-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Venue / Address
+                    </label>
+                    <input
+                      id="amend-loc-address"
+                      type="text"
+                      value={amendLocationAddress}
+                      onChange={(e) => setAmendLocationAddress(e.target.value)}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="amend-details" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                  Amended Booking Brief &amp; Details
+                </label>
+                <textarea
+                  id="amend-details"
+                  rows={3}
+                  required
+                  value={amendDetails}
+                  onChange={(e) => setAmendDetails(e.target.value)}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="amend-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                  Amendment Notes
+                </label>
+                <input
+                  id="amend-notes"
+                  type="text"
+                  value={amendNotes}
+                  onChange={(e) => setAmendNotes(e.target.value)}
+                  style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
+              </div>
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={actionBusy}
+                  style={{
+                    padding: "8px 16px",
+                    borderRadius: "var(--radius-sm)",
+                    border: "none",
+                    backgroundColor: "var(--color-primary)",
+                    color: "#ffffff",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {actionBusy ? "Saving Amendment..." : "Save Amendment"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
-      </form>
+      )}
 
       <form
         onSubmit={handleSaveChanges}
@@ -1311,11 +1366,10 @@ export default function BookingDetailPage() {
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
                 gap: "12px",
-                alignItems: "start",
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
-                <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
+              <div>
+                <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Frame.io Review URL (sends alert email when added)
                 </label>
                 <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -1325,7 +1379,7 @@ export default function BookingDetailPage() {
                     placeholder="https://app.frame.io/..."
                     value={frameioUrl}
                     onChange={(e) => setFrameioUrl(e.target.value)}
-                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                    style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   />
                   {frameioUrl.trim() && (
                     <a
@@ -1339,9 +1393,7 @@ export default function BookingDetailPage() {
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        justifyContent: "center",
-                        height: "36px",
-                        padding: "0 12px",
+                        padding: "8px 12px",
                         borderRadius: "var(--radius-sm)",
                         backgroundColor: "var(--color-primary)",
                         color: "#ffffff",
@@ -1358,92 +1410,32 @@ export default function BookingDetailPage() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
-                <label htmlFor="sharepoint-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
+              <div>
+                <label htmlFor="sharepoint-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   SharePoint / Event Images URL (sends alert email when added)
                 </label>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <input
-                    id="sharepoint-url"
-                    type="url"
-                    placeholder="https://..."
-                    value={sharepointUrl}
-                    onChange={(e) => setSharepointUrl(e.target.value)}
-                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  />
-                  {sharepointUrl.trim() && (
-                    <a
-                      href={
-                        /^https?:\/\//i.test(sharepointUrl.trim())
-                          ? sharepointUrl.trim()
-                          : `https://${sharepointUrl.trim()}`
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        height: "36px",
-                        padding: "0 12px",
-                        borderRadius: "var(--radius-sm)",
-                        backgroundColor: "var(--color-primary)",
-                        color: "#ffffff",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        textDecoration: "none",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      View Photos
-                      <span className="sr-only"> (opens in new tab)</span>
-                    </a>
-                  )}
-                </div>
+                <input
+                  id="sharepoint-url"
+                  type="url"
+                  placeholder="https://..."
+                  value={sharepointUrl}
+                  onChange={(e) => setSharepointUrl(e.target.value)}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
-                <label htmlFor="staff-master-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
+              <div>
+                <label htmlFor="staff-master-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Staff Master / Trello URL
                 </label>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <input
-                    id="staff-master-url"
-                    type="url"
-                    placeholder="https://..."
-                    value={staffMasterUrl}
-                    onChange={(e) => setStaffMasterUrl(e.target.value)}
-                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  />
-                  {staffMasterUrl.trim() && (
-                    <a
-                      href={
-                        /^https?:\/\//i.test(staffMasterUrl.trim())
-                          ? staffMasterUrl.trim()
-                          : `https://${staffMasterUrl.trim()}`
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        height: "36px",
-                        padding: "0 12px",
-                        borderRadius: "var(--radius-sm)",
-                        backgroundColor: "var(--color-primary)",
-                        color: "#ffffff",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        textDecoration: "none",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      View Trello
-                      <span className="sr-only"> (opens in new tab)</span>
-                    </a>
-                  )}
-                </div>
+                <input
+                  id="staff-master-url"
+                  type="url"
+                  placeholder="https://..."
+                  value={staffMasterUrl}
+                  onChange={(e) => setStaffMasterUrl(e.target.value)}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
               </div>
             </div>
           </>

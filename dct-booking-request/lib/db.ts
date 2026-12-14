@@ -6,6 +6,7 @@ import {
   DiaryEventItem,
 } from "@/types/booking";
 import { UserRole } from "./auth";
+import type { MemberRecord } from "@/types/booking";
 
 export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -299,18 +300,6 @@ export async function updateUserPassword(
       .run();
     return res.success;
   }
-}
-
-export async function updateUserRole(
-  userId: string,
-  role: UserRole
-): Promise<boolean> {
-  const db = getD1();
-  const res = await db
-    .prepare("UPDATE users SET role = ? WHERE id = ?")
-    .bind(role, userId)
-    .run();
-  return res.success;
 }
 
 export async function deleteUserById(userId: string): Promise<boolean> {
@@ -893,4 +882,164 @@ export async function updateBookingFrameioWorkflow(
     .prepare(`UPDATE bookings SET ${updates.join(", ")} ${where.sql}`)
     .bind(...values, ...where.binds)
     .run();
+}
+
+export interface RawMemberRow {
+  id: string;
+  slug: string;
+  company_name: string;
+  logo_url?: string | null;
+  website_url?: string | null;
+  sharepoint_url?: string | null;
+  ai_blurb?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapRowToMember(row: RawMemberRow): MemberRecord {
+  return {
+    id: row.id,
+    slug: row.slug,
+    companyName: row.company_name,
+    logoUrl: row.logo_url || "",
+    websiteUrl: row.website_url || "",
+    sharepointUrl: row.sharepoint_url || "",
+    aiBlurb: row.ai_blurb || "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function ensureMembersTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS members (
+        id TEXT PRIMARY KEY,
+        slug TEXT UNIQUE NOT NULL,
+        company_name TEXT UNIQUE NOT NULL,
+        logo_url TEXT,
+        website_url TEXT,
+        sharepoint_url TEXT,
+        ai_blurb TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+}
+
+export async function listMembers(): Promise<MemberRecord[]> {
+  const db = getD1();
+  await ensureMembersTable(db);
+  const { results } = await db
+    .prepare("SELECT * FROM members ORDER BY LOWER(company_name) ASC")
+    .all<RawMemberRow>();
+  return results.map(mapRowToMember);
+}
+
+export async function findMemberBySlugOrName(identifier: string): Promise<MemberRecord | null> {
+  const db = getD1();
+  await ensureMembersTable(db);
+  const clean = identifier.trim();
+  if (!clean) return null;
+  const row = await db
+    .prepare(
+      `SELECT * FROM members
+       WHERE LOWER(TRIM(slug)) = LOWER(TRIM(?))
+          OR LOWER(TRIM(company_name)) = LOWER(TRIM(?))
+          OR id = ?
+       LIMIT 1`
+    )
+    .bind(clean, clean, clean)
+    .first<RawMemberRow>();
+  return row ? mapRowToMember(row) : null;
+}
+
+export async function insertMember(params: {
+  companyName: string;
+  logoUrl?: string;
+  websiteUrl?: string;
+  sharepointUrl?: string;
+  aiBlurb?: string;
+}): Promise<MemberRecord | null> {
+  const db = getD1();
+  await ensureMembersTable(db);
+  const cleanName = params.companyName.trim();
+  const baseSlug =
+    cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "member";
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const id = `mem-${crypto.randomUUID().slice(0, 8)}`;
+  const slug = `${baseSlug}-${suffix}`;
+  const now = new Date().toISOString();
+  const blurb =
+    (params.aiBlurb || "").trim() ||
+    `${cleanName} is listed on the energy sector member directory.`;
+
+  await db
+    .prepare(
+      `INSERT INTO members
+        (id, slug, company_name, logo_url, website_url, sharepoint_url, ai_blurb, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      slug,
+      cleanName,
+      (params.logoUrl || "").trim() || null,
+      (params.websiteUrl || "").trim() || null,
+      (params.sharepointUrl || "").trim() || null,
+      blurb,
+      now,
+      now
+    )
+    .run();
+
+  return findMemberBySlugOrName(slug);
+}
+
+export async function updateMemberDetails(
+  idOrSlug: string,
+  updates: {
+    sharepointUrl?: string | null;
+    logoUrl?: string | null;
+    websiteUrl?: string | null;
+    aiBlurb?: string | null;
+  }
+): Promise<MemberRecord | null> {
+  const db = getD1();
+  await ensureMembersTable(db);
+  const existing = await findMemberBySlugOrName(idOrSlug);
+  if (!existing) return null;
+
+  const nextSharepoint =
+    updates.sharepointUrl !== undefined
+      ? (updates.sharepointUrl || "").trim() || null
+      : existing.sharepointUrl || null;
+  const nextLogo =
+    updates.logoUrl !== undefined
+      ? (updates.logoUrl || "").trim() || null
+      : existing.logoUrl || null;
+  const nextWebsite =
+    updates.websiteUrl !== undefined
+      ? (updates.websiteUrl || "").trim() || null
+      : existing.websiteUrl || null;
+  const nextBlurb =
+    updates.aiBlurb !== undefined
+      ? (updates.aiBlurb || "").trim() || existing.aiBlurb || null
+      : existing.aiBlurb || null;
+  const now = new Date().toISOString();
+
+  await db
+    .prepare(
+      `UPDATE members
+       SET sharepoint_url = ?, logo_url = ?, website_url = ?, ai_blurb = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(nextSharepoint, nextLogo, nextWebsite, nextBlurb, now, existing.id)
+    .run();
+
+  return findMemberBySlugOrName(existing.id);
 }

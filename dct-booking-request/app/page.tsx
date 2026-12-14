@@ -179,10 +179,6 @@ export default function DashboardPage() {
     return b.status;
   };
 
-  const pendingApprovalBookings = useMemo(() => {
-    return scopedBookings.filter((b) => b.status === "Pending");
-  }, [scopedBookings]);
-
   // Upcoming bookings: active bookings that have NOT passed 24 hours after event end
   const upcomingBookings = useMemo(() => {
     const nowMs = Date.now();
@@ -1437,50 +1433,6 @@ export default function DashboardPage() {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {pendingApprovalBookings.length > 0 && (
-        <div
-          role="region"
-          aria-label="Events Pending Approval"
-          style={{
-            backgroundColor: "var(--status-pending-bg)",
-            border: "1px solid var(--status-pending-border)",
-            borderLeft: "4px solid var(--status-pending-border)",
-            borderRadius: "8px",
-            padding: "12px 16px",
-            marginBottom: "16px",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-          }}
-        >
-          <div style={{ fontSize: "13px", color: "var(--status-pending-text)" }}>
-            <strong>Events Pending ({pendingApprovalBookings.length}):</strong>{" "}
-            {pendingApprovalBookings
-              .slice(0, 4)
-              .map((b) => `${b.reference} (${b.date})`)
-              .join(", ")}
-            {pendingApprovalBookings.length > 4 ? ` +${pendingApprovalBookings.length - 4} more` : ""}
-          </div>
-          <a
-            href="/admin"
-            style={{
-              padding: "6px 12px",
-              borderRadius: "4px",
-              backgroundColor: "var(--color-primary)",
-              color: "#ffffff",
-              fontSize: "12px",
-              fontWeight: 700,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Review Pending Events &rarr;
-          </a>
         </div>
       )}
 

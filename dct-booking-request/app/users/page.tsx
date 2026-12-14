@@ -16,12 +16,10 @@ const SHOW_BULK_IMPORT = false;
 
 export default function UsersManagementPage() {
   const [users, setUsers] = useState<UserRecord[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
-  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -32,16 +30,11 @@ export default function UsersManagementPage() {
   async function loadUsers() {
     try {
       const res = await fetch("/api/users");
-      const data = await readJsonResponse<
-        UserRecord[] | { error?: string; users?: UserRecord[]; currentUser?: { id?: string } }
-      >(res);
+      const data = await readJsonResponse<UserRecord[] | { error?: string; users?: UserRecord[] }>(res);
       if (!res.ok) {
         setError((!Array.isArray(data) && data?.error) || "Unable to load users.");
         setLoading(false);
         return;
-      }
-      if (!Array.isArray(data) && data?.currentUser?.id) {
-        setCurrentUserId(data.currentUser.id);
       }
       const list: UserRecord[] = Array.isArray(data)
         ? data
@@ -93,49 +86,6 @@ export default function UsersManagementPage() {
     }
   };
 
-  const handleRoleChange = async (
-    target: UserRecord,
-    nextRole: "ADMIN" | "AV_STAFF" | "BOOKING"
-  ) => {
-    if (target.role === nextRole) return;
-    setUpdatingRoleUserId(target.id);
-    setError(null);
-    setSuccessMsg(null);
-
-    try {
-      const res = await fetch("/api/users", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: target.id,
-          role: nextRole,
-        }),
-      });
-      const data = await readJsonResponse<{
-        error?: string;
-        users?: UserRecord[];
-      }>(res);
-      setUpdatingRoleUserId(null);
-
-      if (!res.ok) {
-        setError(data?.error || "Failed to update user group.");
-        return;
-      }
-
-      if (Array.isArray(data?.users)) {
-        setUsers(data.users);
-      } else {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === target.id ? { ...u, role: nextRole } : u))
-        );
-      }
-      setSuccessMsg(`Updated ${target.name} (${target.email}) to ${nextRole}.`);
-    } catch {
-      setUpdatingRoleUserId(null);
-      setError("Network error while updating user group.");
-    }
-  };
-
   const handleForcePasswordReset = async (target: UserRecord) => {
     if (
       !window.confirm(
@@ -155,12 +105,7 @@ export default function UsersManagementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: target.id }),
       });
-      const data = await readJsonResponse<{
-        error?: string;
-        emailSent?: boolean;
-        tempPassword?: string;
-        emailWarning?: string | null;
-      }>(res);
+      const data = await readJsonResponse<{ error?: string; emailSent?: boolean; tempPassword?: string; emailWarning?: string | null }>(res);
       setResettingUserId(null);
 
       if (!res.ok) {
@@ -230,7 +175,7 @@ export default function UsersManagementPage() {
               margin: "4px 0 0",
             }}
           >
-            Manage system accounts, role groups, and forced password resets.
+            Manage system accounts, roles, and forced password resets.
           </p>
         </div>
 
@@ -423,7 +368,7 @@ export default function UsersManagementPage() {
               >
                 <th style={{ padding: "10px 12px" }}>Name</th>
                 <th style={{ padding: "10px 12px" }}>Email</th>
-                <th style={{ padding: "10px 12px" }}>Role Group</th>
+                <th style={{ padding: "10px 12px" }}>Role</th>
                 <th style={{ padding: "10px 12px" }}>Password Status</th>
                 <th style={{ padding: "10px 12px", textAlign: "right" }}>Actions</th>
               </tr>
@@ -431,9 +376,6 @@ export default function UsersManagementPage() {
             <tbody>
               {users.map((u) => {
                 const isResetting = resettingUserId === u.id;
-                const isUpdatingRole = updatingRoleUserId === u.id;
-                const isSelf = currentUserId !== null && u.id === currentUserId;
-
                 return (
                   <tr
                     key={u.id}
@@ -443,37 +385,7 @@ export default function UsersManagementPage() {
                       {u.name}
                     </td>
                     <td style={{ padding: "10px 12px" }}>{u.email}</td>
-                    <td style={{ padding: "10px 12px" }}>
-                      {isSelf ? (
-                        <span style={{ fontWeight: 600 }}>{u.role} (You)</span>
-                      ) : (
-                        <select
-                          aria-label={`Change role group for ${u.name}`}
-                          disabled={isUpdatingRole}
-                          value={u.role}
-                          onChange={(e) =>
-                            void handleRoleChange(
-                              u,
-                              e.target.value as "ADMIN" | "AV_STAFF" | "BOOKING"
-                            )
-                          }
-                          style={{
-                            padding: "5px 8px",
-                            borderRadius: "4px",
-                            border: "1px solid var(--color-border)",
-                            backgroundColor: "var(--color-bg-canvas)",
-                            color: "var(--color-text-main)",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            cursor: isUpdatingRole ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          <option value="BOOKING">BOOKING</option>
-                          <option value="AV_STAFF">AV_STAFF</option>
-                          <option value="ADMIN">ADMIN</option>
-                        </select>
-                      )}
-                    </td>
+                    <td style={{ padding: "10px 12px" }}>{u.role}</td>
                     <td
                       style={{
                         padding: "10px 12px",
