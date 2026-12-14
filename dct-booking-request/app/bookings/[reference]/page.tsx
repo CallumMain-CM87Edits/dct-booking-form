@@ -8,6 +8,7 @@ import {
   AssignedStaffMember,
   BookingStatus,
   BookingSubmissionResult,
+  MemberRecord,
 } from "@/types/booking";
 import {
   getFirstMondayOfNextMonthIsoDate,
@@ -93,6 +94,8 @@ export default function BookingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const [companyNameInput, setCompanyNameInput] = useState("");
+  const [membersList, setMembersList] = useState<MemberRecord[]>([]);
   const [statusInput, setStatusInput] = useState<BookingStatus>("Pending");
   const [adminNotesInput, setAdminNotesInput] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
@@ -121,6 +124,7 @@ export default function BookingDetailPage() {
   const [actionReason, setActionReason] = useState("");
 
   const syncFormState = (b: BookingSubmissionResult) => {
+    setCompanyNameInput(b.companyName || "");
     setStatusInput(b.status);
     setAdminNotesInput(b.adminNotes || "");
     setSelectedStaffIds((b.assignedStaff || []).map((s) => s.id));
@@ -139,6 +143,13 @@ export default function BookingDetailPage() {
     setAmendDetails(b.bookingDetails || "");
     setAmendNotes(b.notes || "");
   };
+
+  useEffect(() => {
+    fetch("/api/members")
+      .then(async (r) => (r.ok ? ((await r.json()) as { members?: MemberRecord[] }) : null))
+      .then((d) => { if (Array.isArray(d?.members)) setMembersList(d.members); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!referenceParam) return;
@@ -426,6 +437,7 @@ export default function BookingDetailPage() {
           body: JSON.stringify(
             isStaffOrAdmin
               ? {
+                  companyName: companyNameInput,
                   status: statusInput,
                   adminNotes: adminNotesInput,
                   assignedStaff: assignedStaffPayload,
@@ -775,6 +787,15 @@ export default function BookingDetailPage() {
         >
           <div>
             <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
+              Company
+            </div>
+            <div style={{ fontWeight: 700, marginTop: "2px" }}>
+              {booking.companyName || "—"}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ color: "var(--color-text-subtle)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>
               Brand &amp; Classification
             </div>
             <div style={{ fontWeight: 700, marginTop: "2px" }}>
@@ -915,6 +936,25 @@ export default function BookingDetailPage() {
                 gap: "14px",
               }}
             >
+            <div>
+              <label htmlFor="booking-company-name" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+                Company
+              </label>
+              <select
+                id="booking-company-name"
+                value={companyNameInput}
+                onChange={(e) => setCompanyNameInput(e.target.value)}
+                style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "14px" }}
+              >
+                <option value="">Select a listed company...</option>
+                {membersList.map((m: MemberRecord) => (
+                  <option key={m.id} value={m.companyName}>
+                    {m.companyName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
               <div>
                 <label htmlFor="booking-status" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Booking Status

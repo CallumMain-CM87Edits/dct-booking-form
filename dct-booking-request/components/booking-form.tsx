@@ -84,6 +84,7 @@ export function BookingForm() {
   const [aiMissingInfo, setAiMissingInfo] = useState<string[]>([]);
   const [aiAppliedSummary, setAiAppliedSummary] = useState<string | null>(null);
   const [pendingAddress, setPendingAddress] = useState<string | null>(null);
+  const [membersList, setMembersList] = useState<MemberRecord[]>([]);
 
   const [scheduleOverlaps, setScheduleOverlaps] = useState<ConflictItem[]>([]);
   const [photographerConflicts, setPhotographerConflicts] = useState<ConflictItem[]>([]);
@@ -120,6 +121,13 @@ export function BookingForm() {
   });
 
   const selectedBrand = watch("brand");
+  const selectedCompanyName = watch("companyName" as never) as unknown as string | undefined;
+  const matchedMember = selectedCompanyName && selectedCompanyName.trim()
+    ? membersList.find(
+        (m: MemberRecord) =>
+          m.companyName.trim().toLowerCase() === selectedCompanyName.trim().toLowerCase()
+      ) || null
+    : null;
   const selectedBookingType = watch("bookingType");
   const selectedLocationMode = watch("locationMode");
   const startDateValue = watch("date");
@@ -390,6 +398,11 @@ export function BookingForm() {
   );
 
   useEffect(() => {
+    fetch("/api/members")
+      .then(async (r) => (r.ok ? ((await r.json()) as { members?: MemberRecord[] }) : null))
+      .then((d) => { if (Array.isArray(d?.members)) setMembersList(d.members); })
+      .catch(() => {});
+
     fetch("/api/auth/me")
       .then((res) =>
         res.ok ? (res.json() as Promise<AuthMeResponse>) : Promise.resolve(null)
@@ -498,7 +511,6 @@ export function BookingForm() {
       <section className={styles.intakeBar}>
         <div className={styles.intakeHeader}>
           <h2 className={styles.intakeTitle}>Auto-Fill from Brief</h2>
-          <span className={styles.aiBadge}>Workers AI Intake</span>
         </div>
 
         <div className={styles.fieldGroup}>
@@ -565,6 +577,38 @@ export function BookingForm() {
         </div>
 
         <div className={styles.sectionBody}>
+          <div className={styles.fieldGroup}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+              <label htmlFor="field-companyName" className={styles.label}>
+                Company
+              </label>
+              {matchedMember && (
+                <a
+                  href={`/members/${encodeURIComponent(matchedMember.slug)}`}
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "var(--color-primary)",
+                    textDecoration: "underline",
+                  }}
+                >
+                  Open {matchedMember.companyName} Hub &rarr;
+                </a>
+              )}
+            </div>
+            <select
+              id="field-companyName"
+              {...register("companyName" as never)}
+              className={styles.select}
+            >
+              <option value="">Select a listed company...</option>
+              {membersList.map((m: MemberRecord) => (
+                <option key={m.id} value={m.companyName}>
+                  {m.companyName}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className={styles.grid3}>
             <div className={styles.fieldGroup}>
               <label htmlFor="field-classification" className={styles.label}>

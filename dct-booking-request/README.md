@@ -21,3 +21,5 @@
 - **HubSpot Outbound Status Sync:** Push booking approval status, Frame.io review URLs, and `Event Complete` milestones from commercial bookings back to linked HubSpot Deals.
 - **Trello or Monday.com Integration (Either / Or):** Adopt either Trello or Monday.com as the single external production board integration (replacing the temporary `staffMasterUrl` link field).
 - **Frame.io Webhook Auto-Completion:** Automatically mark `Assets in Review` bookings as `Event Complete` when approved in Frame.io.
+- Production review section updates (streamlined review workflow and deliverable sign-off)
+- Automated email triggers for production review updates and status transitions

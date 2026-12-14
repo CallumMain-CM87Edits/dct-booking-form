@@ -5,6 +5,7 @@ import {
   findBookingByRef,
   listStaffUsers,
   updateBookingDecision,
+  updateBookingCompanyName,
   updateBookingAssignedStaff,
   updateBookingDeliverableLinks,
   updateBookingFrameioWorkflow,
@@ -196,6 +197,14 @@ ${reasonNote}`
 
       const updated = await findBookingByRef(existing.reference);
       return NextResponse.json({ booking: updated }, { status: 200 });
+    }
+
+    if (body.companyName !== undefined) {
+      const nextCompany =
+        typeof body.companyName === "string" && body.companyName.trim()
+          ? body.companyName.trim()
+          : null;
+      await updateBookingCompanyName(existing.reference, nextCompany);
     }
 
     if (typeof body.status === "string" && isStaffOrAdmin) {

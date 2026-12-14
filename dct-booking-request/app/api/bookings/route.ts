@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
       id: crypto.randomUUID(),
       reference,
       status: "Pending",
+      companyName: (typeof (rawBody as { companyName?: unknown } | null)?.companyName === "string" ? ((rawBody as { companyName?: string }).companyName || "").trim() : undefined) || undefined,
       classification: data.classification,
       requesterName: data.requesterName,
       requesterEmail: data.requesterEmail,

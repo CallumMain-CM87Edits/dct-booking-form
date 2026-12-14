@@ -55,3 +55,5 @@ Never rename or drop existing columns without a migration script.
    - Standardise external production board linking on either **Trello** or **Monday.com** (replacing the temporary `staffMasterUrl` placeholder with a single chosen board adapter to create/link cards or items and mirror shoot details).
 3. **Frame.io Webhook Status Sync:**
    - Automatically transition `Assets in Review` bookings to `Event Complete` when a Frame.io review link is marked approved via webhook.
+- Production review section updates (streamlined review workflow and deliverable sign-off)
+- Automated email triggers for production review updates and status transitions
