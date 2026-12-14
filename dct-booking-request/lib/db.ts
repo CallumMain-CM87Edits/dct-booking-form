@@ -301,6 +301,18 @@ export async function updateUserPassword(
   }
 }
 
+export async function updateUserRole(
+  userId: string,
+  role: UserRole
+): Promise<boolean> {
+  const db = getD1();
+  const res = await db
+    .prepare("UPDATE users SET role = ? WHERE id = ?")
+    .bind(role, userId)
+    .run();
+  return res.success;
+}
+
 export async function deleteUserById(userId: string): Promise<boolean> {
   const db = getD1();
   const res = await db
