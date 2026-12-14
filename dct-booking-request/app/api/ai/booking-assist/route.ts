@@ -72,10 +72,10 @@ function resolveDateFromPrompt(
   }
 
   const monthFirst = prompt.match(
-    / (january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))? /i
+    /\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i
   );
   const dayFirst = prompt.match(
-    / (\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s*(\d{4}))? /i
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s*(\d{4}))?\b/i
   );
 
   let monthNum = 0;
@@ -106,12 +106,12 @@ function resolveDateFromPrompt(
     )}-${String(dayNum).padStart(2, "0")}`;
   }
 
-  if (/ tomorrow /i.test(prompt)) {
+  if (/\btomorrow\b/i.test(prompt)) {
     const d = new Date(now);
     d.setUTCDate(d.getUTCDate() + 1);
     return d.toISOString().split("T")[0];
   }
-  if (/ today /i.test(prompt)) {
+  if (/\btoday\b/i.test(prompt)) {
     return todayIso;
   }
 
@@ -125,7 +125,7 @@ function resolveLocationFromPrompt(
   if (aiAddressRaw.trim()) return aiAddressRaw.trim();
 
   const atMatch = prompt.match(
-    / (?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)|[.,;]|$)/i
+    /\b(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9\s&',.-]{2,60}?)(?=\s+(?:on|from|for|with|no|without|starting|at\s+\d|$)|[.,;]|$)/i
   );
   if (atMatch && atMatch[1]) {
     return atMatch[1].trim();
@@ -208,7 +208,7 @@ function normalizeExtractedFields(
   const rawClass = String(raw.classification || "").trim();
   const classification: "Editorial" | "Commercial" =
     rawClass === "Commercial" ||
-    / (commercial|sponsored|sponsor|advertorial|paid) /i.test(originalPrompt)
+    /\b(commercial|sponsored|sponsor|advertorial|paid)\b/i.test(originalPrompt)
       ? "Commercial"
       : "Editorial";
 
@@ -230,7 +230,7 @@ function normalizeExtractedFields(
     String(raw.locationAddress || ""),
     originalPrompt
   );
-  const isExplicitlyOnline = / (online only|teams|zoom|remote|virtual) /i.test(
+  const isExplicitlyOnline = /\b(online only|teams|zoom|remote|virtual)\b/i.test(
     originalPrompt
   );
   const locationMode: "Physical Location" | "Online Only" =
@@ -241,14 +241,14 @@ function normalizeExtractedFields(
       : "Online Only";
 
   const explicitNoPhoto =
-    / (no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills) /i.test(
+    /\b(no|without|don't need|do not need|not needing)\s+(a\s+)?(photographer|photography|stills)\b/i.test(
       originalPrompt
     );
   const photographerRequired = explicitNoPhoto
     ? false
     : typeof raw.photographerRequired === "boolean"
     ? raw.photographerRequired
-    : / (photographer|photography|stills|eve conroy) /i.test(originalPrompt);
+    : /\b(photographer|photography|stills|eve conroy)\b/i.test(originalPrompt);
 
   const bookingDetails =
     String(raw.bookingDetails || "").trim() || originalPrompt.trim();
@@ -356,8 +356,7 @@ export async function POST(request: NextRequest) {
       }),
       `Allowed classifications: ${CLASSIFICATIONS.join(", ")}.`,
       `Allowed brands: ${BRANDS.join(", ")}. If any E-FWD format (such as BIG STEP FWD, FWD THINKING, LINKEDIN CINEMATIC SHOWCASE, FWD BUSINESS FILM) is mentioned, set brand to 'E-FWD' and efwdFormat to that exact uppercase format.`,
-    ].join("
-");
+    ].join("\n");
 
     const aiResponse = await ai.run(model, {
       messages: [
