@@ -707,8 +707,8 @@ export default function CalendarPage() {
         <span>{monthTitle}</span>
         <div style={{ display: "flex", gap: "12px", fontSize: "11px", fontWeight: 600 }}>
           <span>● Shoot Booking</span>
-          <span style={{ color: "#1d4ed8" }}>✈ Travel</span>
-          <span style={{ color: "#0f766e" }}>☀ Holiday</span>
+          <span style={{ color: "#1e3a8a", fontWeight: 700 }}>[Travel] Travel</span>
+          <span style={{ color: "#4c1d95", fontWeight: 700 }}>[Holiday] Holiday</span>
         </div>
       </div>
 
@@ -840,16 +840,16 @@ export default function CalendarPage() {
                           textAlign: "left",
                           padding: "4px 6px",
                           borderRadius: "4px",
-                          backgroundColor: isTravel ? "#eff6ff" : "#f0fdfa",
-                          border: isTravel ? "1px solid #93c5fd" : "1px solid #99f6e4",
-                          color: isTravel ? "#1e40af" : "#0f766e",
+                          backgroundColor: isTravel ? "#eff6ff" : "#faf5ff",
+                          border: isTravel ? "2px solid #2563eb" : "2px dashed #7e22ce",
+                          color: isTravel ? "#1e3a8a" : "#4c1d95",
                           fontSize: "11px",
                           lineHeight: 1.3,
                           cursor: "pointer",
                         }}
                       >
                         <div style={{ fontWeight: 700 }}>
-                          {isTravel ? "✈ Travel" : "☀ Holiday"} · {ev.ownerName}
+                          {isTravel ? "Travel" : "Holiday"} · {ev.ownerName}
                         </div>
                         <div
                           style={{
