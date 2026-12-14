@@ -129,6 +129,15 @@ export default function BookingDetailPage() {
   const [amendLocationAddress, setAmendLocationAddress] = useState("");
   const [amendDetails, setAmendDetails] = useState("");
   const [amendNotes, setAmendNotes] = useState("");
+  const [amendDeliverables, setAmendDeliverables] = useState("");
+  const [amendPhotographerRequired, setAmendPhotographerRequired] = useState(false);
+
+  const [adminEditDate, setAdminEditDate] = useState("");
+  const [adminEditEndDate, setAdminEditEndDate] = useState("");
+  const [adminEditTimeRange, setAdminEditTimeRange] = useState("");
+  const [adminEditLocationMode, setAdminEditLocationMode] = useState("Physical Location");
+  const [adminEditLocationAddress, setAdminEditLocationAddress] = useState("");
+  const [deletingBooking, setDeletingBooking] = useState(false);
   const [actionReason, setActionReason] = useState("");
 
   const syncFormState = (b: BookingSubmissionResult) => {
@@ -150,6 +159,13 @@ export default function BookingDetailPage() {
     setAmendLocationAddress(b.locationAddress || "");
     setAmendDetails(b.bookingDetails || "");
     setAmendNotes(b.notes || "");
+    setAmendDeliverables(b.deliverables || "");
+    setAmendPhotographerRequired(Boolean(b.photographerRequired));
+    setAdminEditDate(b.date || "");
+    setAdminEditEndDate(b.endDate || b.date || "");
+    setAdminEditTimeRange(b.timeRange || "");
+    setAdminEditLocationMode(b.locationMode || "Physical Location");
+    setAdminEditLocationAddress(b.locationAddress || "");
   };
 
   useEffect(() => {
@@ -390,8 +406,12 @@ export default function BookingDetailPage() {
             timeRange: amendTimeRange,
             locationMode: amendLocationMode,
             locationAddress:
-              amendLocationMode === "Online Only" ? "" : amendLocationAddress,
+              amendLocationMode === "Online Only" || amendLocationMode === "Riverside/Zencastr"
+                ? ""
+                : amendLocationAddress,
+            photographerRequired: amendPhotographerRequired,
             bookingDetails: amendDetails,
+            deliverables: amendDeliverables,
             notes: amendNotes,
           }),
         }
@@ -408,10 +428,40 @@ export default function BookingDetailPage() {
       setBooking(data.booking);
       syncFormState(data.booking);
       setShowAmendForm(false);
-      setSuccessMsg("Booking amended and saved.");
+      setSuccessMsg("Amendments resubmitted — booking is now Pending review.");
     } catch {
       setActionBusy(false);
       setError("Network error while saving amendment.");
+    }
+  };
+
+  const handleAdminDeleteBooking = async () => {
+    if (!booking || user?.role !== "ADMIN" || deletingBooking) return;
+    if (
+      !window.confirm(
+        `Permanently delete booking ${booking.reference}? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingBooking(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        { method: "DELETE" }
+      );
+      setDeletingBooking(false);
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(data?.error || "Failed to delete booking.");
+        return;
+      }
+      window.location.assign("/admin");
+    } catch {
+      setDeletingBooking(false);
+      setError("Network error while deleting booking.");
     }
   };
 
@@ -447,6 +497,19 @@ export default function BookingDetailPage() {
               ? {
                   companyName: companyNameInput,
                   status: statusInput,
+                  ...(user?.role === "ADMIN"
+                    ? {
+                        date: adminEditDate || booking.date,
+                        endDate: adminEditEndDate || adminEditDate || booking.endDate || booking.date,
+                        timeRange: adminEditTimeRange || booking.timeRange,
+                        locationMode: adminEditLocationMode || booking.locationMode,
+                        locationAddress:
+                          adminEditLocationMode === "Riverside/Zencastr" ||
+                          adminEditLocationMode === "Online Only"
+                            ? ""
+                            : adminEditLocationAddress,
+                      }
+                    : {}),
                   adminNotes: adminNotesInput,
                   assignedStaff: assignedStaffPayload,
                   staffMasterUrl,
@@ -705,7 +768,11 @@ export default function BookingDetailPage() {
                 <button
                   type="button"
                   disabled={actionBusy}
-                  onClick={() => handleQuickDecision("Rejected")}
+                  onClick={() =>
+                    booking.status === "Approved"
+                      ? void handleRequesterAction("cancel")
+                      : void handleQuickDecision("Rejected")
+                  }
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -721,7 +788,7 @@ export default function BookingDetailPage() {
                   }}
                 >
                   <IconX />
-                  <span>Reject</span>
+                  <span>{booking.status === "Approved" ? "Cancel" : "Reject"}</span>
                 </button>
               )}
             </div>
@@ -942,6 +1009,215 @@ export default function BookingDetailPage() {
         )}
       </div>
 
+      {!isStaffOrAdmin && (
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-md)",
+            padding: "16px 20px",
+            marginBottom: "16px",
+            boxShadow: "var(--shadow-card)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: "17px", fontWeight: 700, margin: 0 }}>
+                Booking Amendments
+              </h2>
+              <p style={{ fontSize: "12px", color: "var(--color-text-subtle)", margin: "2px 0 0" }}>
+                Update dates, times, location, photographer, brief, or notes and resubmit to return the booking to Pending.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => {
+                setShowAmendForm((prev) => !prev);
+              }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-primary)",
+                backgroundColor: showAmendForm ? "var(--color-primary)" : "var(--color-primary-light)",
+                color: showAmendForm ? "#ffffff" : "var(--color-primary)",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              {showAmendForm ? "Close Amendments Form" : "Request Amendments"}
+            </button>
+          </div>
+
+          {showAmendForm && (
+            <form
+              onSubmit={handleAmendSubmit}
+              style={{
+                marginTop: "14px",
+                paddingTop: "14px",
+                borderTop: "1px solid var(--color-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px" }}>
+                <div>
+                  <label htmlFor="amend-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Start Date
+                  </label>
+                  <input
+                    id="amend-date"
+                    type="date"
+                    required
+                    value={amendDate}
+                    onChange={(e) => setAmendDate(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="amend-end-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    End Date
+                  </label>
+                  <input
+                    id="amend-end-date"
+                    type="date"
+                    value={amendEndDate}
+                    onChange={(e) => setAmendEndDate(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="amend-time-range" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Time Range
+                  </label>
+                  <input
+                    id="amend-time-range"
+                    type="text"
+                    required
+                    value={amendTimeRange}
+                    onChange={(e) => setAmendTimeRange(e.target.value)}
+                    placeholder="09:00 - 17:00"
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "10px" }}>
+                <div>
+                  <label htmlFor="amend-location-mode" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Location Mode
+                  </label>
+                  <select
+                    id="amend-location-mode"
+                    value={amendLocationMode}
+                    onChange={(e) => setAmendLocationMode(e.target.value)}
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  >
+                    <option value="Physical Location">Physical Location</option>
+                    <option value="Aberdeen Studio">Aberdeen Studio</option>
+                    <option value="Dundee Studio">Dundee Studio</option>
+                    <option value="Fleet Street">Fleet Street</option>
+                    <option value="Riverside/Zencastr">Riverside/Zencastr</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="amend-location-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                    Location / Address
+                  </label>
+                  <input
+                    id="amend-location-address"
+                    type="text"
+                    value={amendLocationAddress}
+                    onChange={(e) => setAmendLocationAddress(e.target.value)}
+                    placeholder="Venue or address..."
+                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={amendPhotographerRequired}
+                  onChange={(e) => setAmendPhotographerRequired(e.target.checked)}
+                />
+                Photographer Required (Eve Conroy)
+              </label>
+
+              <div>
+                <label htmlFor="amend-details" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                  Booking Brief &amp; Details
+                </label>
+                <textarea
+                  id="amend-details"
+                  rows={3}
+                  required
+                  value={amendDetails}
+                  onChange={(e) => setAmendDetails(e.target.value)}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="amend-deliverables" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                  Deliverables
+                </label>
+                <input
+                  id="amend-deliverables"
+                  type="text"
+                  value={amendDeliverables}
+                  onChange={(e) => setAmendDeliverables(e.target.value)}
+                  style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="amend-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                  Notes / Amendment Context
+                </label>
+                <input
+                  id="amend-notes"
+                  type="text"
+                  value={amendNotes}
+                  onChange={(e) => setAmendNotes(e.target.value)}
+                  style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                />
+              </div>
+
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                <button
+                  type="submit"
+                  disabled={actionBusy}
+                  style={{
+                    padding: "9px 18px",
+                    borderRadius: "var(--radius-sm)",
+                    border: "none",
+                    backgroundColor: "var(--color-primary)",
+                    color: "#ffffff",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {actionBusy ? "Resubmitting..." : "Resubmit (Return to Pending)"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
       <form
         onSubmit={handleSaveChanges}
         style={{
@@ -1019,6 +1295,96 @@ export default function BookingDetailPage() {
                 />
               </div>
             </div>
+
+            {user?.role === "ADMIN" && (
+              <div
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  border: "1px solid var(--color-border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ fontSize: "13px", fontWeight: 700 }}>
+                  Admin Schedule &amp; Location Controls
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px" }}>
+                  <div>
+                    <label htmlFor="admin-edit-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Start Date
+                    </label>
+                    <input
+                      id="admin-edit-date"
+                      type="date"
+                      value={adminEditDate}
+                      onChange={(e) => setAdminEditDate(e.target.value)}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-edit-end-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      End Date
+                    </label>
+                    <input
+                      id="admin-edit-end-date"
+                      type="date"
+                      value={adminEditEndDate}
+                      onChange={(e) => setAdminEditEndDate(e.target.value)}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-edit-time-range" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Time Range
+                    </label>
+                    <input
+                      id="admin-edit-time-range"
+                      type="text"
+                      value={adminEditTimeRange}
+                      onChange={(e) => setAdminEditTimeRange(e.target.value)}
+                      placeholder="09:00 - 17:00"
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "10px" }}>
+                  <div>
+                    <label htmlFor="admin-edit-location-mode" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Location Mode
+                    </label>
+                    <select
+                      id="admin-edit-location-mode"
+                      value={adminEditLocationMode}
+                      onChange={(e) => setAdminEditLocationMode(e.target.value)}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    >
+                      <option value="Physical Location">Physical Location</option>
+                      <option value="Aberdeen Studio">Aberdeen Studio</option>
+                      <option value="Dundee Studio">Dundee Studio</option>
+                      <option value="Fleet Street">Fleet Street</option>
+                      <option value="Riverside/Zencastr">Riverside/Zencastr</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="admin-edit-location-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Location Address / Venue
+                    </label>
+                    <input
+                      id="admin-edit-location-address"
+                      type="text"
+                      value={adminEditLocationAddress}
+                      onChange={(e) => setAdminEditLocationAddress(e.target.value)}
+                      placeholder="Address or venue..."
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {staffUsers.length > 0 && (
               <div>
@@ -1317,6 +1683,46 @@ export default function BookingDetailPage() {
             >
               {saving ? "Saving..." : "Save Booking Updates"}
             </button>
+
+            {user?.role === "ADMIN" && booking.status !== "Rejected" && (
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => void handleRequesterAction("cancel")}
+                style={{
+                  padding: "10px 16px",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--status-rejected-border)",
+                  backgroundColor: "var(--status-rejected-bg)",
+                  color: "var(--status-rejected-text)",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: actionBusy ? "not-allowed" : "pointer",
+                }}
+              >
+                Cancel Booking
+              </button>
+            )}
+
+            {user?.role === "ADMIN" && (
+              <button
+                type="button"
+                disabled={deletingBooking}
+                onClick={() => void handleAdminDeleteBooking()}
+                style={{
+                  padding: "10px 16px",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid #991b1b",
+                  backgroundColor: "#991b1b",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: deletingBooking ? "not-allowed" : "pointer",
+                }}
+              >
+                {deletingBooking ? "Deleting..." : "Delete Booking"}
+              </button>
+            )}
           </div>
         )}
       </form>

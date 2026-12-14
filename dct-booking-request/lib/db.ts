@@ -689,6 +689,58 @@ export async function updateBookingDeliverablesAndMeeting(
     .run();
 }
 
+export async function updateBookingScheduleAndLocationByAdmin(
+  reference: string,
+  updates: {
+    date: string;
+    endDate: string;
+    timeRange: string;
+    locationMode: string;
+    locationAddress?: string | null;
+  }
+): Promise<void> {
+  const db = getD1();
+  const schema = await getBookingSchema(db);
+
+  const candidateFields: Record<string, unknown> = {
+    date: updates.date,
+    end_date: updates.endDate,
+    time_range: updates.timeRange,
+    location_mode: updates.locationMode,
+    location_address: updates.locationAddress || null,
+  };
+
+  const activeEntries: [string, unknown][] = [];
+  for (const [col, val] of Object.entries(candidateFields)) {
+    const meta = schema.get(col);
+    if (meta) {
+      activeEntries.push([col, coerceValueForColumn(meta, val)]);
+    }
+  }
+
+  if (activeEntries.length === 0) return;
+
+  const setSql = activeEntries.map(([col]) => `${col} = ?`).join(", ");
+  const values = activeEntries.map(([, val]) => val);
+  const where = buildRefWhere(schema, reference);
+
+  await db
+    .prepare(`UPDATE bookings SET ${setSql} ${where.sql}`)
+    .bind(...values, ...where.binds)
+    .run();
+}
+
+export async function deleteBookingByRef(reference: string): Promise<boolean> {
+  const db = getD1();
+  const schema = await getBookingSchema(db);
+  const where = buildRefWhere(schema, reference);
+  const res = await db
+    .prepare(`DELETE FROM bookings ${where.sql}`)
+    .bind(...where.binds)
+    .run();
+  return res.success;
+}
+
 export async function updateBookingDetailsByUser(
   reference: string,
   updates: {

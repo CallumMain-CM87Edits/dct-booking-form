@@ -11,6 +11,8 @@ import {
   updateBookingFrameioWorkflow,
   updateBookingDeliverablesAndMeeting,
   updateBookingDetailsByUser,
+  updateBookingScheduleAndLocationByAdmin,
+  deleteBookingByRef,
 } from "@/lib/db";
 import { notifyBookingStatusChanged } from "@/lib/email";
 import { notifyBookingAssetLinksAdded } from "@/lib/asset-notifications";
@@ -157,7 +159,47 @@ ${reasonNote}`
         });
       }
 
-      const updated = await findBookingByRef(existing.reference);
+      if (
+      user.role === "ADMIN" &&
+      (body.date !== undefined ||
+        body.endDate !== undefined ||
+        body.timeRange !== undefined ||
+        body.locationMode !== undefined ||
+        body.locationAddress !== undefined)
+    ) {
+      const nextDate =
+        typeof body.date === "string" && body.date.trim()
+          ? body.date.trim()
+          : existing.date;
+      const nextEndDate =
+        typeof body.endDate === "string" && body.endDate.trim()
+          ? body.endDate.trim()
+          : existing.endDate || nextDate;
+      const nextTimeRange =
+        typeof body.timeRange === "string" && body.timeRange.trim()
+          ? body.timeRange.trim()
+          : existing.timeRange;
+      const nextLocationMode =
+        typeof body.locationMode === "string" && body.locationMode.trim()
+          ? body.locationMode.trim()
+          : existing.locationMode;
+      const nextLocationAddress =
+        body.locationAddress !== undefined
+          ? typeof body.locationAddress === "string"
+            ? body.locationAddress.trim() || null
+            : null
+          : existing.locationAddress || null;
+
+      await updateBookingScheduleAndLocationByAdmin(existing.reference, {
+        date: nextDate,
+        endDate: nextEndDate,
+        timeRange: nextTimeRange,
+        locationMode: nextLocationMode,
+        locationAddress: nextLocationAddress,
+      });
+    }
+
+    const updated = await findBookingByRef(existing.reference);
       return NextResponse.json({ booking: updated }, { status: 200 });
     }
 
@@ -396,9 +438,7 @@ ${reasonNote}`
           typeof body.notes === "string" ? body.notes.trim() : existing.notes,
       });
 
-      if (!isStaffOrAdmin) {
-        await updateBookingDecision(existing.reference, "Amended");
-      }
+      await updateBookingDecision(existing.reference, "Pending");
     }
 
     const updated = await findBookingByRef(existing.reference);
@@ -406,6 +446,51 @@ ${reasonNote}`
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Failed to update booking.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getSessionUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (user.role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Only Admin users can delete bookings." },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await context.params;
+    const decodedRef = decodeURIComponent(id || "").trim();
+    const existing = await findBookingByRef(decodedRef);
+    if (!existing) {
+      return NextResponse.json(
+        { error: `Booking "${decodedRef}" was not found.` },
+        { status: 404 }
+      );
+    }
+
+    const deleted = await deleteBookingByRef(existing.reference);
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "Failed to delete booking record." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { deleted: true, reference: existing.reference },
+      { status: 200 }
+    );
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Failed to delete booking.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
