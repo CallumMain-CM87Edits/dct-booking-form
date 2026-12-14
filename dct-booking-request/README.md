@@ -1,11 +1,11 @@
 # Energy Video Production Desk (`evbooking.link`)
 
-**Current Version:** `1.9.8`  
+**Current Version:** `1.9.9`  
 **Stack:** Next.js 15 (App Router), TypeScript, Cloudflare Pages & Workers Edge Runtime, Cloudflare D1 (SQLite), Cloudflare Workers AI, and Resend Email API.
 
 ---
 
-## Current Capabilities (`v1.9.8`)
+## Current Capabilities (`v1.9.9`)
 
 - **Typography & Build Reliability:** Loads **Figtree** and **Barlow Condensed** via Google Fonts stylesheet links in `app/layout.tsx` and CSS variables in `app/globals.css` without triggering build-time `next/font/google` compilation errors.
 - **Brands & Reference Prefixes:** Energy Voice (`EV-`), E-FWD (`EFWD-`), Bunkered (`BUNK-`), and Scots Mag (`SM-`), with brand-specific podcast defaults.
