@@ -100,7 +100,6 @@ export interface AssignedStaffMember {
 }
 
 export const bookingFormSchema = z.object({
-  companyName: z.string().optional(),
   classification: z.enum(CLASSIFICATIONS),
   requesterName: z.string().min(1, "Requester name is required"),
   requesterEmail: z.string().email("Valid email address is required"),
@@ -135,7 +134,6 @@ export interface BookingSubmissionResult {
   classification: BookingClassification;
   requesterName: string;
   requesterEmail: string;
-  companyName?: string;
   brand: BookingBrand;
   efwdFormat?: EfwdFormat | string;
   bookingType: string;
@@ -177,16 +175,4 @@ export interface DiaryEventItem {
   ownerName: string;
   ownerEmail: string;
   createdAt: string;
-}
-
-export interface MemberRecord {
-  id: string;
-  slug: string;
-  companyName: string;
-  logoUrl?: string;
-  websiteUrl?: string;
-  sharepointUrl?: string;
-  aiBlurb?: string;
-  createdAt: string;
-  updatedAt: string;
 }

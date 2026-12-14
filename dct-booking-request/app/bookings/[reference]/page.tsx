@@ -517,6 +517,23 @@ export default function BookingDetailPage() {
 
   const statusMeta = getStatusMeta(booking.status);
   const isMultiDay = booking.endDate && booking.endDate !== booking.date;
+  const isPastEvent = (() => {
+    const rawDay = (booking.endDate || booking.date || "").split("T")[0].trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) return false;
+    const [y, m, d] = rawDay.split("-").map(Number);
+    let endHour = 23;
+    let endMin = 59;
+    if (booking.timeRange && booking.timeRange.includes("-")) {
+      const right = booking.timeRange.split("-")[1]?.trim() || "";
+      const tm = right.match(/^(\d{1,2}):(\d{2})$/);
+      if (tm) {
+        endHour = Math.min(23, Math.max(0, Number(tm[1])));
+        endMin = Math.min(59, Math.max(0, Number(tm[2])));
+      }
+    }
+    const endLocal = new Date(y, m - 1, d, endHour, endMin, 59, 999).getTime();
+    return Date.now() > endLocal;
+  })();
   const isEfwd = booking.brand === "E-FWD";
   const postponedPreviewDate = formatDisplayDate(
     getFirstMondayOfNextMonthIsoDate(booking.date)
@@ -614,7 +631,7 @@ export default function BookingDetailPage() {
         </div>
       )}
 
-          {isStaffOrAdmin && (
+          {isStaffOrAdmin && !isPastEvent && (
             <div
               style={{
                 display: "inline-flex",
@@ -855,82 +872,6 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
-        {(() => {
-          const activeFrameUrl = (booking.frameioUrl || "").trim();
-          if (!activeFrameUrl) return null;
-          const safeFrameHref = /^https?:\/\//i.test(activeFrameUrl)
-            ? activeFrameUrl
-            : `https://${activeFrameUrl}`;
-          return (
-            <div
-              role="region"
-              aria-label="Frame.io Direct Review Link"
-              style={{
-                padding: "14px 16px",
-                borderRadius: "var(--radius-sm)",
-                backgroundColor: "var(--color-primary-light)",
-                border: "1px solid var(--color-primary)",
-                borderLeft: "4px solid var(--color-primary)",
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                marginBottom: booking.notes ? "12px" : 0,
-              }}
-            >
-              <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                <div
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 800,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    color: "var(--color-primary)",
-                    marginBottom: "2px",
-                  }}
-                >
-                  Frame.io Direct Review Link
-                </div>
-                <a
-                  href={safeFrameHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    color: "var(--color-text-main)",
-                    textDecoration: "underline",
-                    wordBreak: "break-all",
-                  }}
-                >
-                  {safeFrameHref}
-                </a>
-              </div>
-              <a
-                href={safeFrameHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "8px 14px",
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--color-primary)",
-                  color: "#ffffff",
-                  fontSize: "13px",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Open Frame.io Review
-                <span className="sr-only"> (opens in new tab)</span>
-              </a>
-            </div>
-          );
-        })()}
-
         {booking.notes && (
           <div
             style={{
@@ -947,274 +888,6 @@ export default function BookingDetailPage() {
           </div>
         )}
       </div>
-
-      {canManageBooking && (
-        <div
-          style={{
-            backgroundColor: "var(--color-bg-card)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "var(--radius-md)",
-            padding: "20px",
-            marginBottom: "20px",
-            boxShadow: "var(--shadow-card)",
-          }}
-        >
-          <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: "0 0 4px" }}>
-            Manage Booking Request
-          </h2>
-          <p
-            style={{
-              fontSize: "13px",
-              color: "var(--color-text-subtle)",
-              margin: "0 0 14px",
-            }}
-          >
-            Amend details, postpone this booking to the first Monday of next month ({" "}
-            <strong>{postponedPreviewDate}</strong>), or cancel the request.
-          </p>
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "10px",
-              alignItems: "center",
-              marginBottom: showAmendForm ? "16px" : 0,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowAmendForm((prev) => !prev)}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "8px 14px",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--color-border-strong)",
-                backgroundColor: "var(--color-bg-canvas)",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              <IconEdit />
-              <span>{showAmendForm ? "Close Amend Form" : "Amend Booking"}</span>
-            </button>
-
-            <input
-              type="text"
-              placeholder="Optional reason for postponing or cancelling..."
-              value={actionReason}
-              onChange={(e) => setActionReason(e.target.value)}
-              style={{
-                flex: "1 1 220px",
-                minWidth: 0,
-                padding: "8px 10px",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--color-border-strong)",
-                backgroundColor: "#ffffff",
-                color: "var(--color-text-main)",
-                fontSize: "13px",
-              }}
-            />
-
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => handleRequesterAction("postpone")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "8px 14px",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--status-postponed-border)",
-                backgroundColor: "var(--status-postponed-bg)",
-                color: "var(--status-postponed-text)",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: actionBusy ? "not-allowed" : "pointer",
-              }}
-            >
-              <IconPause />
-              <span>Postpone to 1st Monday Next Month</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={actionBusy || booking.status === "Rejected"}
-              onClick={() => handleRequesterAction("cancel")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "8px 14px",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--status-rejected-border)",
-                backgroundColor: "var(--status-rejected-bg)",
-                color: "var(--status-rejected-text)",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor:
-                  actionBusy || booking.status === "Rejected"
-                    ? "not-allowed"
-                    : "pointer",
-              }}
-            >
-              <IconX />
-              <span>Cancel Booking</span>
-            </button>
-          </div>
-
-          {showAmendForm && (
-            <form
-              onSubmit={handleAmendSubmit}
-              style={{
-                paddingTop: "16px",
-                borderTop: "1px solid var(--color-border)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "12px",
-              }}
-            >
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                  gap: "12px",
-                }}
-              >
-                <div>
-                  <label htmlFor="amend-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                    Start Date
-                  </label>
-                  <input
-                    id="amend-date"
-                    type="date"
-                    required
-                    value={amendDate}
-                    onChange={(e) => setAmendDate(e.target.value)}
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="amend-end-date" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                    End Date
-                  </label>
-                  <input
-                    id="amend-end-date"
-                    type="date"
-                    value={amendEndDate}
-                    onChange={(e) => setAmendEndDate(e.target.value)}
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="amend-time" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                    Time Range
-                  </label>
-                  <input
-                    id="amend-time"
-                    type="text"
-                    required
-                    value={amendTimeRange}
-                    onChange={(e) => setAmendTimeRange(e.target.value)}
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  />
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: "12px",
-                }}
-              >
-                <div>
-                  <label htmlFor="amend-loc-mode" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                    Location Mode
-                  </label>
-                  <select
-                    id="amend-loc-mode"
-                    value={amendLocationMode}
-                    onChange={(e) => setAmendLocationMode(e.target.value)}
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                  >
-                    <option value="Physical Location">Physical Location</option>
-                    <option value="Online Only">Online Only</option>
-                  </select>
-                </div>
-
-                {amendLocationMode !== "Online Only" && (
-                  <div>
-                    <label htmlFor="amend-loc-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                      Venue / Address
-                    </label>
-                    <input
-                      id="amend-loc-address"
-                      type="text"
-                      value={amendLocationAddress}
-                      onChange={(e) => setAmendLocationAddress(e.target.value)}
-                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="amend-details" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                  Amended Booking Brief &amp; Details
-                </label>
-                <textarea
-                  id="amend-details"
-                  rows={3}
-                  required
-                  value={amendDetails}
-                  onChange={(e) => setAmendDetails(e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="amend-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                  Amendment Notes
-                </label>
-                <input
-                  id="amend-notes"
-                  type="text"
-                  value={amendNotes}
-                  onChange={(e) => setAmendNotes(e.target.value)}
-                  style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
-              </div>
-
-              <div>
-                <button
-                  type="submit"
-                  disabled={actionBusy}
-                  style={{
-                    padding: "8px 16px",
-                    borderRadius: "var(--radius-sm)",
-                    border: "none",
-                    backgroundColor: "var(--color-primary)",
-                    color: "#ffffff",
-                    fontSize: "13px",
-                    fontWeight: 700,
-                    cursor: actionBusy ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {actionBusy ? "Saving Amendment..." : "Save Amendment"}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
 
       <form
         onSubmit={handleSaveChanges}
@@ -1366,10 +1039,11 @@ export default function BookingDetailPage() {
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
                 gap: "12px",
+                alignItems: "start",
               }}
             >
-              <div>
-                <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
+                <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
                   Frame.io Review URL (sends alert email when added)
                 </label>
                 <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -1379,7 +1053,7 @@ export default function BookingDetailPage() {
                     placeholder="https://app.frame.io/..."
                     value={frameioUrl}
                     onChange={(e) => setFrameioUrl(e.target.value)}
-                    style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
                   />
                   {frameioUrl.trim() && (
                     <a
@@ -1393,7 +1067,9 @@ export default function BookingDetailPage() {
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        padding: "8px 12px",
+                        justifyContent: "center",
+                        height: "36px",
+                        padding: "0 12px",
                         borderRadius: "var(--radius-sm)",
                         backgroundColor: "var(--color-primary)",
                         color: "#ffffff",
@@ -1410,32 +1086,92 @@ export default function BookingDetailPage() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="sharepoint-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
+                <label htmlFor="sharepoint-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
                   SharePoint / Event Images URL (sends alert email when added)
                 </label>
-                <input
-                  id="sharepoint-url"
-                  type="url"
-                  placeholder="https://..."
-                  value={sharepointUrl}
-                  onChange={(e) => setSharepointUrl(e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    id="sharepoint-url"
+                    type="url"
+                    placeholder="https://..."
+                    value={sharepointUrl}
+                    onChange={(e) => setSharepointUrl(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                  {sharepointUrl.trim() && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(sharepointUrl.trim())
+                          ? sharepointUrl.trim()
+                          : `https://${sharepointUrl.trim()}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        height: "36px",
+                        padding: "0 12px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      View Photos
+                      <span className="sr-only"> (opens in new tab)</span>
+                    </a>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="staff-master-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "6px" }}>
+                <label htmlFor="staff-master-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, lineHeight: 1.35, minHeight: "35px" }}>
                   Staff Master / Trello URL
                 </label>
-                <input
-                  id="staff-master-url"
-                  type="url"
-                  placeholder="https://..."
-                  value={staffMasterUrl}
-                  onChange={(e) => setStaffMasterUrl(e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    id="staff-master-url"
+                    type="url"
+                    placeholder="https://..."
+                    value={staffMasterUrl}
+                    onChange={(e) => setStaffMasterUrl(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, height: "36px", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                  {staffMasterUrl.trim() && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(staffMasterUrl.trim())
+                          ? staffMasterUrl.trim()
+                          : `https://${staffMasterUrl.trim()}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        height: "36px",
+                        padding: "0 12px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      View Trello
+                      <span className="sr-only"> (opens in new tab)</span>
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
           </>
