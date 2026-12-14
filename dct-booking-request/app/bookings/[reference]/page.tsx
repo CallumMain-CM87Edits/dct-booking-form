@@ -855,6 +855,56 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
+        {booking.frameioUrl && booking.frameioUrl.trim() && (
+          <div
+            style={{
+              padding: "12px 14px",
+              borderRadius: "var(--radius-sm)",
+              backgroundColor: "var(--color-primary-light)",
+              border: "1px solid var(--color-primary-border)",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              marginBottom: booking.notes ? "12px" : 0,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-text-main)" }}>
+                Frame.io Review Assets Ready
+              </div>
+              <div style={{ fontSize: "12px", color: "var(--color-text-subtle)", wordBreak: "break-all" }}>
+                {booking.frameioUrl.trim()}
+              </div>
+            </div>
+            <a
+              href={
+                /^https?:\/\//i.test(booking.frameioUrl.trim())
+                  ? booking.frameioUrl.trim()
+                  : `https://${booking.frameioUrl.trim()}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "8px 14px",
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontSize: "13px",
+                fontWeight: 700,
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              View Frame Assets
+              <span className="sr-only"> (opens in new tab)</span>
+            </a>
+          </div>
+        )}
+
         {booking.notes && (
           <div
             style={{
@@ -1296,14 +1346,42 @@ export default function BookingDetailPage() {
                 <label htmlFor="frameio-url" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
                   Frame.io Review URL (sends alert email when added)
                 </label>
-                <input
-                  id="frameio-url"
-                  type="url"
-                  placeholder="https://app.frame.io/..."
-                  value={frameioUrl}
-                  onChange={(e) => setFrameioUrl(e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
-                />
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    id="frameio-url"
+                    type="url"
+                    placeholder="https://app.frame.io/..."
+                    value={frameioUrl}
+                    onChange={(e) => setFrameioUrl(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+                  />
+                  {frameioUrl.trim() && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(frameioUrl.trim())
+                          ? frameioUrl.trim()
+                          : `https://${frameioUrl.trim()}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        padding: "8px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--color-primary)",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      View Frame Assets
+                      <span className="sr-only"> (opens in new tab)</span>
+                    </a>
+                  )}
+                </div>
               </div>
 
               <div>
