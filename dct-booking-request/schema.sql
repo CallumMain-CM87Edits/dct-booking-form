@@ -33,3 +33,16 @@ CREATE TABLE IF NOT EXISTS bookings (
   admin_notes TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS diary_events (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('Holiday', 'Travel')),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  notes TEXT,
+  owner_id TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  owner_email TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);

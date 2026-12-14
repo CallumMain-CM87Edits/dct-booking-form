@@ -1,9 +1,16 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { BookingSubmissionResult } from "@/types/booking";
+import { BookingSubmissionResult, DiaryEventItem } from "@/types/booking";
 import { getStatusMeta } from "@/lib/utils";
-import { readJsonResponse } from "@/lib/http-json";
+import { readJsonBody, readJsonResponse } from "@/lib/http-json";
+
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "AV_STAFF" | "BOOKING";
+}
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -15,47 +22,164 @@ function toIsoDate(year: number, monthZeroIndexed: number, day: number): string 
 }
 
 export default function CalendarPage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [bookings, setBookings] = useState<BookingSubmissionResult[]>([]);
+  const [diaryEvents, setDiaryEvents] = useState<DiaryEventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
+  const [showDiaryEvents, setShowDiaryEvents] = useState(true);
 
   const now = new Date();
   const [currentYear, setCurrentYear] = useState(now.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(now.getMonth()); // 0-11
 
+  // Manual Holiday / Travel form state (ADMIN self-only)
+  const [diaryFormOpen, setDiaryFormOpen] = useState(false);
+  const [diaryType, setDiaryType] = useState<"Holiday" | "Travel">("Holiday");
+  const [diaryTitle, setDiaryTitle] = useState("");
+  const [diaryStartDate, setDiaryStartDate] = useState(
+    toIsoDate(now.getFullYear(), now.getMonth(), now.getDate())
+  );
+  const [diaryEndDate, setDiaryEndDate] = useState(
+    toIsoDate(now.getFullYear(), now.getMonth(), now.getDate())
+  );
+  const [diaryNotes, setDiaryNotes] = useState("");
+  const [diarySaving, setDiarySaving] = useState(false);
+  const [selectedDiaryEvent, setSelectedDiaryEvent] = useState<DiaryEventItem | null>(null);
+  const [deletingDiaryId, setDeletingDiaryId] = useState<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    fetch("/api/bookings")
-      .then(async (res) => {
-        if (!res.ok) {
-          const err = await readJsonResponse<{ error?: string }>(res);
+
+    async function loadCalendarData() {
+      try {
+        const [meRes, bookingsRes, diaryRes] = await Promise.all([
+          fetch("/api/auth/me"),
+          fetch("/api/bookings"),
+          fetch("/api/diary-events"),
+        ]);
+
+        if (!active) return;
+
+        if (meRes.ok) {
+          const meData = await readJsonResponse<{ user?: SessionUser | null }>(meRes);
+          setUser(meData?.user || null);
+        }
+
+        if (!bookingsRes.ok) {
+          const err = await readJsonResponse<{ error?: string }>(bookingsRes);
           throw new Error(err?.error || "Failed to load calendar bookings.");
         }
-        return readJsonResponse<BookingSubmissionResult[] | { bookings?: BookingSubmissionResult[] }>(res);
-      })
-      .then((data) => {
-        if (!active) return;
-        const items: BookingSubmissionResult[] = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.bookings)
-          ? data.bookings
+
+        const bookingsData = await readJsonResponse<
+          BookingSubmissionResult[] | { bookings?: BookingSubmissionResult[] }
+        >(bookingsRes);
+        const items: BookingSubmissionResult[] = Array.isArray(bookingsData)
+          ? bookingsData
+          : Array.isArray(bookingsData?.bookings)
+          ? bookingsData.bookings
           : [];
         setBookings(items);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setError(
-          err instanceof Error ? err.message : "Error loading schedule."
-        );
-        setLoading(false);
-      });
 
+        if (diaryRes.ok) {
+          const diaryData = await readJsonResponse<{ events?: DiaryEventItem[] }>(diaryRes);
+          if (Array.isArray(diaryData?.events)) {
+            setDiaryEvents(diaryData.events);
+          }
+        }
+
+        setLoading(false);
+      } catch (err: unknown) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Error loading schedule.");
+        setLoading(false);
+      }
+    }
+
+    loadCalendarData();
     return () => {
       active = false;
     };
   }, []);
+
+  const isAdmin = user?.role === "ADMIN";
+
+  const handleCreateDiaryEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || diarySaving) return;
+
+    setDiarySaving(true);
+    setError(null);
+    setStatusNotice(null);
+
+    try {
+      const res = await fetch("/api/diary-events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType: diaryType,
+          title: diaryTitle.trim(),
+          startDate: diaryStartDate,
+          endDate: diaryEndDate || diaryStartDate,
+          notes: diaryNotes.trim(),
+        }),
+      });
+
+      const data = await readJsonResponse<{ error?: string; event?: DiaryEventItem }>(res);
+      setDiarySaving(false);
+
+      if (!res.ok || !data?.event) {
+        setError(data?.error || "Could not save holiday or travel diary item.");
+        return;
+      }
+
+      setDiaryEvents((prev) => [data.event!, ...prev]);
+      setDiaryTitle("");
+      setDiaryNotes("");
+      setDiaryFormOpen(false);
+      setStatusNotice(
+        `Added ${data.event.eventType} "${data.event.title}" for ${data.event.ownerName}.`
+      );
+    } catch {
+      setDiarySaving(false);
+      setError("Network error while saving diary item.");
+    }
+  };
+
+  const handleDeleteDiaryEvent = async (item: DiaryEventItem) => {
+    if (!isAdmin || deletingDiaryId) return;
+    if (!window.confirm(`Remove "${item.title}" (${item.eventType}) from the diary?`)) {
+      return;
+    }
+
+    setDeletingDiaryId(item.id);
+    setError(null);
+    setStatusNotice(null);
+
+    try {
+      const res = await fetch(`/api/diary-events/${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const data = await readJsonResponse<{ error?: string }>(res);
+      setDeletingDiaryId(null);
+
+      if (!res.ok) {
+        setError(data?.error || "Could not remove diary item.");
+        return;
+      }
+
+      setDiaryEvents((prev) => prev.filter((ev) => ev.id !== item.id));
+      if (selectedDiaryEvent?.id === item.id) {
+        setSelectedDiaryEvent(null);
+      }
+      setStatusNotice(`Removed "${item.title}" from the diary.`);
+  } catch {
+      setDeletingDiaryId(null);
+      setError("Network error while removing diary item.");
+    }
+  };
 
   const handlePrevMonth = () => {
     if (currentMonth === 0) {
@@ -92,10 +216,9 @@ export default function CalendarPage() {
     now.getDate()
   );
 
-  // Build calendar cells (Monday-first grid)
   const calendarCells = useMemo(() => {
-    const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0=Sun..6=Sat
-    const leadingBlanks = (firstDayOfMonth + 6) % 7; // Convert to Mon=0..Sun=6
+    const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+    const leadingBlanks = (firstDayOfMonth + 6) % 7;
     const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
     const cells: { isoDate: string | null; dayNumber: number | null }[] = [];
@@ -114,7 +237,6 @@ export default function CalendarPage() {
     return cells;
   }, [currentYear, currentMonth]);
 
-  // Include ALL dates in the month (past, today, and future) without hiding past shoots
   const bookingsByDay = useMemo(() => {
     const map: Record<string, BookingSubmissionResult[]> = {};
     for (const b of bookings) {
@@ -134,9 +256,28 @@ export default function CalendarPage() {
     return map;
   }, [bookings, calendarCells, showRejected]);
 
+  const diaryByDay = useMemo(() => {
+    const map: Record<string, DiaryEventItem[]> = {};
+    if (!showDiaryEvents) return map;
+
+    for (const ev of diaryEvents) {
+      const start = ev.startDate;
+      const end = ev.endDate && ev.endDate >= ev.startDate ? ev.endDate : ev.startDate;
+      if (!start) continue;
+
+      for (const cell of calendarCells) {
+        if (!cell.isoDate) continue;
+        if (cell.isoDate >= start && cell.isoDate <= end) {
+          if (!map[cell.isoDate]) map[cell.isoDate] = [];
+          map[cell.isoDate].push(ev);
+        }
+      }
+    }
+    return map;
+  }, [diaryEvents, calendarCells, showDiaryEvents]);
+
   return (
     <div style={{ maxWidth: "1260px", margin: "24px auto", padding: "0 16px" }}>
-      {/* Header */}
       <div
         style={{
           display: "flex",
@@ -158,11 +299,29 @@ export default function CalendarPage() {
               margin: "4px 0 0",
             }}
           >
-            All past, active, and upcoming shoots remain visible on the calendar for review and approval tracking.
+            All past, active, and upcoming shoots, plus holiday and travel diary entries.
           </p>
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "12px",
+              marginRight: "4px",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={showDiaryEvents}
+              onChange={(e) => setShowDiaryEvents(e.target.checked)}
+            />
+            Holiday &amp; Travel
+          </label>
+
           <label
             style={{
               display: "flex",
@@ -180,6 +339,25 @@ export default function CalendarPage() {
             />
             Show Rejected
           </label>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setDiaryFormOpen((prev) => !prev)}
+              style={{
+                padding: "7px 12px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-primary)",
+                backgroundColor: diaryFormOpen ? "var(--color-primary)" : "var(--color-bg-card)",
+                color: diaryFormOpen ? "#ffffff" : "var(--color-primary)",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              {diaryFormOpen ? "Close Holiday / Travel" : "+ Add Holiday / Travel"}
+            </button>
+          )}
 
           <button
             type="button"
@@ -249,6 +427,266 @@ export default function CalendarPage() {
         </div>
       </div>
 
+      {/* Admin Self-Only Holiday / Travel Manual Form */}
+      {isAdmin && diaryFormOpen && (
+        <form
+          onSubmit={handleCreateDiaryEvent}
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "16px",
+            marginBottom: "16px",
+            boxShadow: "var(--shadow-card)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+            <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0 }}>
+              Add Personal Holiday or Travel Diary Entry
+            </h2>
+            <span style={{ fontSize: "12px", color: "var(--color-text-subtle)" }}>
+              Creating for <strong>{user.name}</strong> ({user.email}) — Admin self-entry only
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <label htmlFor="diary-type" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                Diary Type
+              </label>
+              <select
+                id="diary-type"
+                value={diaryType}
+                onChange={(e) => setDiaryType(e.target.value as "Holiday" | "Travel")}
+                style={{
+                  width: "100%",
+                  padding: "7px 10px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                }}
+              >
+                <option value="Holiday">Holiday</option>
+                <option value="Travel">Travel</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="diary-title" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                Label / Summary (Optional)
+              </label>
+              <input
+                id="diary-title"
+                type="text"
+                placeholder={diaryType === "Holiday" ? "e.g. Annual Leave" : "e.g. Aberdeen to London"}
+                value={diaryTitle}
+                onChange={(e) => setDiaryTitle(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "7px 10px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="diary-start" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                Start Date
+              </label>
+              <input
+                id="diary-start"
+                type="date"
+                required
+                value={diaryStartDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDiaryStartDate(val);
+                  if (!diaryEndDate || diaryEndDate < val) {
+                    setDiaryEndDate(val);
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  padding: "7px 10px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="diary-end" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                End Date
+              </label>
+              <input
+                id="diary-end"
+                type="date"
+                required
+                min={diaryStartDate}
+                value={diaryEndDate}
+                onChange={(e) => setDiaryEndDate(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "7px 10px",
+                  borderRadius: "4px",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-bg-canvas)",
+                  color: "var(--color-text-main)",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="diary-notes" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+              Notes (Optional)
+            </label>
+            <input
+              id="diary-notes"
+              type="text"
+              placeholder="Flight/train details, out-of-office notes..."
+              value={diaryNotes}
+              onChange={(e) => setDiaryNotes(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "13px",
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="submit"
+              disabled={diarySaving}
+              style={{
+                padding: "8px 16px",
+                borderRadius: "4px",
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "#ffffff",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: diarySaving ? "not-allowed" : "pointer",
+              }}
+            >
+              {diarySaving ? "Saving..." : `Save ${diaryType} to Diary`}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Selected Diary Item Inspection Bar */}
+      {selectedDiaryEvent && (
+        <div
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "8px",
+            padding: "14px 16px",
+            marginBottom: "16px",
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+          }}
+        >
+          <div style={{ fontSize: "13px" }}>
+            <strong>{selectedDiaryEvent.eventType}:</strong> {selectedDiaryEvent.title} ·{" "}
+            <span>
+              {selectedDiaryEvent.startDate}
+              {selectedDiaryEvent.endDate !== selectedDiaryEvent.startDate
+                ? ` → ${selectedDiaryEvent.endDate}`
+                : ""}
+            </span>{" "}
+            · <span>Owner: {selectedDiaryEvent.ownerName}</span>
+            {selectedDiaryEvent.notes ? ` — ${selectedDiaryEvent.notes}` : ""}
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            {isAdmin &&
+              (selectedDiaryEvent.ownerId === user?.id ||
+                selectedDiaryEvent.ownerEmail.toLowerCase() ===
+                  user?.email.toLowerCase()) && (
+                <button
+                  type="button"
+                  disabled={deletingDiaryId === selectedDiaryEvent.id}
+                  onClick={() => handleDeleteDiaryEvent(selectedDiaryEvent)}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid var(--status-rejected-border)",
+                    backgroundColor: "var(--status-rejected-bg)",
+                    color: "var(--status-rejected-text)",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {deletingDiaryId === selectedDiaryEvent.id ? "Removing..." : "Remove Entry"}
+                </button>
+              )}
+            <button
+              type="button"
+              onClick={() => setSelectedDiaryEvent(null)}
+              style={{
+                padding: "5px 10px",
+                borderRadius: "4px",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg-canvas)",
+                color: "var(--color-text-main)",
+                fontSize: "12px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusNotice && (
+        <div
+          role="status"
+          style={{
+            padding: "10px 14px",
+            borderRadius: "6px",
+            backgroundColor: "var(--status-approved-bg)",
+            border: "1px solid var(--status-approved-border)",
+            color: "var(--status-approved-text)",
+            fontSize: "13px",
+            fontWeight: 600,
+            marginBottom: "14px",
+          }}
+        >
+          {statusNotice}
+        </div>
+      )}
+
       {/* Month Banner */}
       <div
         style={{
@@ -259,9 +697,19 @@ export default function CalendarPage() {
           fontSize: "17px",
           fontWeight: 700,
           borderBottom: "none",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px",
         }}
       >
-        {monthTitle}
+        <span>{monthTitle}</span>
+        <div style={{ display: "flex", gap: "12px", fontSize: "11px", fontWeight: 600 }}>
+          <span>● Shoot Booking</span>
+          <span style={{ color: "#1d4ed8" }}>✈ Travel</span>
+          <span style={{ color: "#0f766e" }}>☀ Holiday</span>
+        </div>
       </div>
 
       {error && (
@@ -304,7 +752,6 @@ export default function CalendarPage() {
             overflow: "hidden",
           }}
         >
-          {/* Weekday Headers */}
           {WEEKDAYS.map((day) => (
             <div
               key={day}
@@ -321,9 +768,9 @@ export default function CalendarPage() {
             </div>
           ))}
 
-          {/* Day Cells */}
           {calendarCells.map((cell, idx) => {
             const dayBookings = cell.isoDate ? bookingsByDay[cell.isoDate] || [] : [];
+            const dayDiary = cell.isoDate ? diaryByDay[cell.isoDate] || [] : [];
             const isToday = cell.isoDate === todayIso;
 
             return (
@@ -379,6 +826,44 @@ export default function CalendarPage() {
                 )}
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  {dayDiary.map((ev) => {
+                    const isTravel = ev.eventType === "Travel";
+                    return (
+                      <button
+                        key={`${ev.id}-${cell.isoDate}`}
+                        type="button"
+                        onClick={() => setSelectedDiaryEvent(ev)}
+                        title={`${ev.eventType}: ${ev.title} (${ev.ownerName})`}
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "4px 6px",
+                          borderRadius: "4px",
+                          backgroundColor: isTravel ? "#eff6ff" : "#f0fdfa",
+                          border: isTravel ? "1px solid #93c5fd" : "1px solid #99f6e4",
+                          color: isTravel ? "#1e40af" : "#0f766e",
+                          fontSize: "11px",
+                          lineHeight: 1.3,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontWeight: 700 }}>
+                          {isTravel ? "✈ Travel" : "☀ Holiday"} · {ev.ownerName}
+                        </div>
+                        <div
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {ev.title}
+                        </div>
+                      </button>
+                    );
+                  })}
+
                   {dayBookings.map((b) => {
                     const meta = getStatusMeta(b.status);
                     return (

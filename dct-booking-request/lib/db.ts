@@ -3,6 +3,7 @@ import {
   BookingSubmissionResult,
   BookingStatus,
   AssignedStaffMember,
+  DiaryEventItem,
 } from "@/types/booking";
 import { UserRole } from "./auth";
 
@@ -701,4 +702,133 @@ export async function updateBookingDetailsByUser(
     .prepare(`UPDATE bookings SET ${setSql} ${where.sql}`)
     .bind(...values, ...where.binds)
     .run();
+}
+
+export interface RawDiaryEventRow {
+  id: string;
+  title: string;
+  event_type: string;
+  start_date: string;
+  end_date: string;
+  notes?: string | null;
+  owner_id: string;
+  owner_name: string;
+  owner_email: string;
+  created_at: string;
+}
+
+function mapRowToDiaryEvent(row: RawDiaryEventRow): DiaryEventItem {
+  const eventType: DiaryEventItem["eventType"] =
+    row.event_type === "Travel" ? "Travel" : "Holiday";
+  return {
+    id: row.id,
+    title: row.title,
+    eventType,
+    startDate: row.start_date,
+    endDate: row.end_date || row.start_date,
+    notes: row.notes || undefined,
+    ownerId: row.owner_id,
+    ownerName: row.owner_name,
+    ownerEmail: row.owner_email,
+    createdAt: row.created_at,
+  };
+}
+
+async function ensureDiaryEventsTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS diary_events (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN ('Holiday', 'Travel')),
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        notes TEXT,
+        owner_id TEXT NOT NULL,
+        owner_name TEXT NOT NULL,
+        owner_email TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+}
+
+export async function listDiaryEvents(): Promise<DiaryEventItem[]> {
+  const db = getD1();
+  await ensureDiaryEventsTable(db);
+  const { results } = await db
+    .prepare("SELECT * FROM diary_events ORDER BY start_date ASC, created_at DESC")
+    .all<RawDiaryEventRow>();
+  return results.map(mapRowToDiaryEvent);
+}
+
+export async function findDiaryEventById(id: string): Promise<DiaryEventItem | null> {
+  const db = getD1();
+  await ensureDiaryEventsTable(db);
+  const row = await db
+    .prepare("SELECT * FROM diary_events WHERE id = ? LIMIT 1")
+    .bind(id)
+    .first<RawDiaryEventRow>();
+  return row ? mapRowToDiaryEvent(row) : null;
+}
+
+export async function insertDiaryEvent(params: {
+  title: string;
+  eventType: "Holiday" | "Travel";
+  startDate: string;
+  endDate: string;
+  notes?: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+}): Promise<DiaryEventItem> {
+  const db = getD1();
+  await ensureDiaryEventsTable(db);
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const normalizedEnd = params.endDate >= params.startDate ? params.endDate : params.startDate;
+  const cleanNotes = params.notes?.trim() || null;
+
+  await db
+    .prepare(
+      `INSERT INTO diary_events
+        (id, title, event_type, start_date, end_date, notes, owner_id, owner_name, owner_email, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      params.title.trim(),
+      params.eventType,
+      params.startDate,
+      normalizedEnd,
+      cleanNotes,
+      params.ownerId,
+      params.ownerName,
+      params.ownerEmail.trim().toLowerCase(),
+      createdAt
+    )
+    .run();
+
+  return {
+    id,
+    title: params.title.trim(),
+    eventType: params.eventType,
+    startDate: params.startDate,
+    endDate: normalizedEnd,
+    notes: cleanNotes || undefined,
+    ownerId: params.ownerId,
+    ownerName: params.ownerName,
+    ownerEmail: params.ownerEmail.trim().toLowerCase(),
+    createdAt,
+  };
+}
+
+export async function deleteDiaryEventById(id: string): Promise<boolean> {
+  const db = getD1();
+  await ensureDiaryEventsTable(db);
+  const res = await db
+    .prepare("DELETE FROM diary_events WHERE id = ?")
+    .bind(id)
+    .run();
+  return res.success;
 }
