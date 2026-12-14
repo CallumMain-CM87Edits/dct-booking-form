@@ -741,7 +741,9 @@ export default function CalendarPage() {
           Loading calendar schedule...
         </div>
       ) : (
+        <div className="calendar-scroll-wrap">
         <div
+          className="calendar-grid-7"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
@@ -903,6 +905,7 @@ export default function CalendarPage() {
               </div>
             );
           })}
+        </div>
         </div>
       )}
     </div>

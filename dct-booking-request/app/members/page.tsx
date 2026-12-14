@@ -168,13 +168,7 @@ export default function MemberHubDirectoryPage() {
           No members match &ldquo;{searchQuery}&rdquo;.
         </div>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-            gap: "14px",
-          }}
-        >
+        <div className="members-grid-4x4">
           {filteredMembers.map((member) => {
             const logoSrc = safeExternalUrl(member.logoUrl);
             const initials = member.companyName

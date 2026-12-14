@@ -5,10 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SessionUser } from "@/lib/auth";
 import { readJsonResponse } from "@/lib/http-json";
+import styles from "./nav-bar.module.css";
 
 export function NavBar() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -20,6 +22,10 @@ export function NavBar() {
       setTheme("dark");
     }
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (pathname === "/login") {
@@ -46,13 +52,14 @@ export function NavBar() {
   };
 
   const handleLogout = async () => {
+    setMobileMenuOpen(false);
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     router.push("/login");
     router.refresh();
   };
 
-  const navLinks = [
+  const navItems = [
     { href: "/", label: "Dashboard" },
     { href: "/new", label: "New Request" },
     { href: "/calendar", label: "Calendar" },
@@ -61,40 +68,18 @@ export function NavBar() {
     { href: "/archive", label: "Event Archive" },
   ];
 
+  const isRouteActive = (href: string) =>
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
+
   return (
-    <header
-      style={{
-        backgroundColor: "var(--color-bg-card)",
-        borderBottom: "1px solid var(--color-border)",
-        position: "sticky",
-        top: 0,
-        zIndex: 100,
-      }}
-    >
-      <div
-        style={{
-          maxWidth: "1260px",
-          margin: "0 auto",
-          minHeight: "54px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "16px",
-          padding: "8px 24px",
-          flexWrap: "wrap",
-        }}
-      >
+    <header className={styles.header}>
+      <div className={styles.inner}>
         <Link
           href="/"
           aria-label="Energy Video Production System — Home Dashboard"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "10px",
-            textDecoration: "none",
-            color: "var(--color-text-main)",
-            flexShrink: 0,
-          }}
+          className={styles.brandLink}
         >
           <img
             src="/brand-logo.svg"
@@ -102,60 +87,25 @@ export function NavBar() {
             aria-hidden="true"
             className="brand-logo"
           />
-          <span
-            style={{
-              fontSize: "14px",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-            }}
-          >
+          <span className={styles.brandTitle}>
             Energy Video Production System
           </span>
         </Link>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            flexWrap: "wrap",
-          }}
-        >
+        {/* Desktop Navigation */}
+        <div className={styles.desktopArea}>
           {user && (
-            <nav
-              aria-label="Primary navigation"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                fontSize: "13px",
-                fontWeight: 600,
-                flexWrap: "wrap",
-              }}
-            >
-              {navLinks.map((item) => {
-                const isActive =
-                  item.href === "/"
-                    ? pathname === "/"
-                    : pathname === item.href ||
-                      pathname.startsWith(`${item.href}/`);
+            <nav aria-label="Primary navigation" className={styles.desktopNav}>
+              {navItems.map((item) => {
+                const active = isRouteActive(item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    style={{
-                      padding: "4px 7px",
-                      borderRadius: "4px",
-                      color: isActive
-                        ? "var(--color-primary)"
-                        : "var(--color-text-main)",
-                      backgroundColor: isActive
-                        ? "var(--color-primary-light)"
-                        : "transparent",
-                      textDecoration: "none",
-                      whiteSpace: "nowrap",
-                    }}
+                    aria-current={active ? "page" : undefined}
+                    className={`${styles.navLink} ${
+                      active ? styles.navLinkActive : ""
+                    }`}
                   >
                     {item.label}
                   </Link>
@@ -165,21 +115,10 @@ export function NavBar() {
               {user.role === "ADMIN" && (
                 <Link
                   href="/users"
-                  aria-current={pathname === "/users" ? "page" : undefined}
-                  style={{
-                    padding: "4px 7px",
-                    borderRadius: "4px",
-                    color:
-                      pathname === "/users"
-                        ? "var(--color-primary)"
-                        : "var(--color-text-main)",
-                    backgroundColor:
-                      pathname === "/users"
-                        ? "var(--color-primary-light)"
-                        : "transparent",
-                    textDecoration: "none",
-                    whiteSpace: "nowrap",
-                  }}
+                  aria-current={isRouteActive("/users") ? "page" : undefined}
+                  className={`${styles.navLink} ${
+                    isRouteActive("/users") ? styles.navLinkActive : ""
+                  }`}
                 >
                   Manage Users
                 </Link>
@@ -189,16 +128,7 @@ export function NavBar() {
                 href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  padding: "5px 10px",
-                  borderRadius: "4px",
-                  backgroundColor: "var(--color-primary)",
-                  color: theme === "dark" ? "#0f141a" : "#ffffff",
-                  textDecoration: "none",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  whiteSpace: "nowrap",
-                }}
+                className={styles.travelBtn}
               >
                 Book Travel
                 <span className="sr-only"> (opens in new tab)</span>
@@ -206,63 +136,25 @@ export function NavBar() {
             </nav>
           )}
 
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              paddingLeft: user ? "10px" : "0",
-              borderLeft: user ? "1px solid var(--color-border)" : "none",
-            }}
-          >
+          <div className={styles.utilityGroup}>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              style={{
-                background: "var(--color-bg-subtle)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "4px",
-                padding: "4px 9px",
-                fontSize: "12px",
-                fontWeight: 600,
-                cursor: "pointer",
-                color: "var(--color-text-main)",
-                whiteSpace: "nowrap",
-              }}
+              className={styles.themeBtn}
             >
               {theme === "dark" ? "Light" : "Dark"}
             </button>
 
             {user && (
               <>
-                <span
-                  style={{
-                    fontSize: "11px",
-                    padding: "3px 8px",
-                    borderRadius: "4px",
-                    backgroundColor: "var(--color-primary-light)",
-                    color: "var(--color-primary)",
-                    fontWeight: 600,
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <span className={styles.userBadge}>
                   {user.name} ({user.role.replace("_", " ")})
                 </span>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  style={{
-                    background: "var(--color-bg-card)",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "4px",
-                    padding: "4px 9px",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    color: "var(--color-text-subtle)",
-                    whiteSpace: "nowrap",
-                  }}
+                  className={styles.signOutBtn}
                 >
                   Sign Out
                 </button>
@@ -270,7 +162,124 @@ export function NavBar() {
             )}
           </div>
         </div>
+
+        {/* Mobile Controls (Theme Toggle + Hamburger Button) */}
+        <div className={styles.mobileControls}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            className={styles.themeBtn}
+          >
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
+
+          {user && (
+            <button
+              type="button"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-primary-nav"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className={styles.hamburgerBtn}
+            >
+              {mobileMenuOpen ? (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              ) : (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              )}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Expandable Mobile Hamburger Drawer */}
+      {user && mobileMenuOpen && (
+        <div id="mobile-primary-nav" className={styles.mobileDrawer}>
+          <nav aria-label="Mobile navigation" className={styles.mobileNavList}>
+            {navItems.map((item) => {
+              const active = isRouteActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`${styles.mobileNavLink} ${
+                    active ? styles.mobileNavLinkActive : ""
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+
+            {user.role === "ADMIN" && (
+              <Link
+                href="/users"
+                aria-current={isRouteActive("/users") ? "page" : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`${styles.mobileNavLink} ${
+                  isRouteActive("/users") ? styles.mobileNavLinkActive : ""
+                }`}
+              >
+                Manage Users
+              </Link>
+            )}
+
+            <a
+              href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileMenuOpen(false)}
+              className={styles.mobileTravelLink}
+            >
+              Book Travel
+              <span className="sr-only"> (opens in new tab)</span>
+            </a>
+          </nav>
+
+          <div className={styles.mobileAccountFooter}>
+            <span className={styles.userBadge}>
+              {user.name} ({user.role.replace("_", " ")})
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className={styles.signOutBtn}
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

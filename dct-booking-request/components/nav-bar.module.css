@@ -1,0 +1,230 @@
+.header {
+  background-color: var(--color-bg-card);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.inner {
+  max-width: 1260px;
+  margin: 0 auto;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 20px;
+}
+
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--color-text-main);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.brandTitle {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.desktopArea {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.desktopNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.navLink {
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--color-text-main);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.navLink:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.navLinkActive {
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
+}
+
+.travelBtn {
+  padding: 5px 10px;
+  border-radius: 4px;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+:global([data-theme="dark"]) .travelBtn {
+  color: #0f141a;
+}
+
+.utilityGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--color-border);
+}
+
+.themeBtn {
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--color-text-main);
+  white-space: nowrap;
+}
+
+.userBadge {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.signOutBtn {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--color-text-subtle);
+  white-space: nowrap;
+}
+
+.mobileControls {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.hamburgerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-main);
+  cursor: pointer;
+  padding: 0;
+}
+
+.mobileDrawer {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .inner {
+    padding: 8px 14px;
+  }
+
+  .desktopArea {
+    display: none;
+  }
+
+  .mobileControls {
+    display: inline-flex;
+  }
+
+  .mobileDrawer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-bg-card);
+  }
+
+  .mobileNavList {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mobileNavLink {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-main);
+    text-decoration: none;
+  }
+
+  .mobileNavLinkActive {
+    color: var(--color-primary);
+    background-color: var(--color-primary-light);
+    font-weight: 700;
+  }
+
+  .mobileTravelLink {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    margin-top: 4px;
+    padding: 9px 14px;
+    border-radius: 6px;
+    background-color: var(--color-primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  :global([data-theme="dark"]) .mobileTravelLink {
+    color: #0f141a;
+  }
+
+  .mobileAccountFooter {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 420px) {
+  .brandTitle {
+    font-size: 13px;
+  }
+}
