@@ -21,7 +21,7 @@ import {
 
 export const runtime = "edge";
 
-interface BookingPatchBody {
+interface BookingPatchBody extends Record<string, unknown> {
   requesterAction?: unknown;
   reason?: unknown;
   status?: unknown;
