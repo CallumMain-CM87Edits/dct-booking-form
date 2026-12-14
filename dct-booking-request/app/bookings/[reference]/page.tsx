@@ -111,6 +111,14 @@ export default function BookingDetailPage() {
   >([]);
 
   const [showAmendForm, setShowAmendForm] = useState(false);
+  const [editDate, setEditDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
+  const [editStartTime, setEditStartTime] = useState("09:00");
+  const [editEndTime, setEditEndTime] = useState("17:00");
+  const [editLocationMode, setEditLocationMode] = useState("Physical Location");
+  const [editLocationAddress, setEditLocationAddress] = useState("");
+  const [changeReason, setChangeReason] = useState("");
+  const [scheduleSaving, setScheduleSaving] = useState(false);
   const [amendDate, setAmendDate] = useState("");
   const [amendEndDate, setAmendEndDate] = useState("");
   const [amendTimeRange, setAmendTimeRange] = useState("");
@@ -138,6 +146,15 @@ export default function BookingDetailPage() {
     setAmendLocationAddress(b.locationAddress || "");
     setAmendDetails(b.bookingDetails || "");
     setAmendNotes(b.notes || "");
+
+    const parts = (b.timeRange || "").split("-").map((s) => s.trim());
+    setEditDate(b.date || "");
+    setEditEndDate(b.endDate || b.date || "");
+    setEditStartTime(parts[0] && /^\d{1,2}:\d{2}$/.test(parts[0]) ? parts[0].padStart(5, "0") : "09:00");
+    setEditEndTime(parts[1] && /^\d{1,2}:\d{2}$/.test(parts[1]) ? parts[1].padStart(5, "0") : "17:00");
+    setEditLocationMode(b.locationMode || "Physical Location");
+    setEditLocationAddress(b.locationAddress || "");
+    setChangeReason("");
   };
 
   useEffect(() => {
@@ -393,6 +410,71 @@ export default function BookingDetailPage() {
     } catch {
       setActionBusy(false);
       setError("Network error while saving amendment.");
+    }
+  };
+
+  const handleScheduleOrLocationSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!booking) return;
+    setScheduleSaving(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    const formattedTimeRange = `${editStartTime} - ${editEndTime}`;
+    const isAdminUser = user?.role === "ADMIN";
+
+    try {
+      const res = await fetch(
+        `/api/bookings/${encodeURIComponent(booking.reference)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isAdminUser
+              ? {
+                  adminScheduleUpdate: true,
+                  date: editDate,
+                  endDate: editEndDate || editDate,
+                  timeRange: formattedTimeRange,
+                  locationMode: editLocationMode,
+                  locationAddress: editLocationAddress,
+                }
+              : {
+                  requestChangeToPending: true,
+                  date: editDate,
+                  endDate: editEndDate || editDate,
+                  timeRange: formattedTimeRange,
+                  locationMode: editLocationMode,
+                  locationAddress: editLocationAddress,
+                  reason: changeReason,
+                }
+          ),
+        }
+      );
+
+      const data = (await res.json()) as BookingPatchApiResponse;
+      setScheduleSaving(false);
+
+      if (!res.ok || !data.booking) {
+        setError(
+          data.error ||
+            (isAdminUser
+              ? "Failed to update location and time."
+              : "Failed to submit change request.")
+        );
+        return;
+      }
+
+      setBooking(data.booking);
+      syncFormState(data.booking);
+      setSuccessMsg(
+        isAdminUser
+          ? "Location and time updated."
+          : "Change submitted — booking status moved to Pending for Admin approval."
+      );
+    } catch {
+      setScheduleSaving(false);
+      setError("Network error while saving schedule/location update.");
     }
   };
 
@@ -888,6 +970,196 @@ export default function BookingDetailPage() {
           </div>
         )}
       </div>
+
+      <form
+        onSubmit={handleScheduleOrLocationSave}
+        style={{
+          backgroundColor: "var(--color-bg-card)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "var(--radius-md)",
+          padding: "20px",
+          marginBottom: "20px",
+          boxShadow: "var(--shadow-card)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "8px",
+          }}
+        >
+          <h2 style={{ fontSize: "21px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>
+            Location &amp; Schedule
+          </h2>
+          <span
+            style={{
+              fontSize: "12px",
+              fontWeight: 600,
+              color: "var(--color-text-subtle)",
+            }}
+          >
+            {user?.role === "ADMIN"
+              ? "Admin: Changes apply immediately"
+              : "Submitting changes moves booking to Pending for Admin approval"}
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <label htmlFor="schedule-date" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              Date
+            </label>
+            <input
+              id="schedule-date"
+              type="date"
+              required
+              value={editDate}
+              onChange={(e) => {
+                setEditDate(e.target.value);
+                if (!editEndDate || editEndDate < e.target.value) {
+                  setEditEndDate(e.target.value);
+                }
+              }}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="schedule-end-date" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              End Date
+            </label>
+            <input
+              id="schedule-end-date"
+              type="date"
+              min={editDate}
+              value={editEndDate}
+              onChange={(e) => setEditEndDate(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="schedule-start-time" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              Start Time
+            </label>
+            <input
+              id="schedule-start-time"
+              type="time"
+              required
+              value={editStartTime}
+              onChange={(e) => setEditStartTime(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="schedule-end-time" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              End Time
+            </label>
+            <input
+              id="schedule-end-time"
+              type="time"
+              required
+              value={editEndTime}
+              onChange={(e) => setEditEndTime(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <label htmlFor="schedule-location-mode" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              Location Type
+            </label>
+            <select
+              id="schedule-location-mode"
+              value={editLocationMode}
+              onChange={(e) => setEditLocationMode(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            >
+              <option value="Physical Location">Physical Location</option>
+              <option value="Aberdeen Studio">Aberdeen Studio</option>
+              <option value="Dundee Studio">Dundee Studio</option>
+              <option value="Fleet Street">Fleet Street</option>
+              <option value="Riverside/Zencastr">Riverside/Zencastr</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="schedule-location-address" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              Location / Venue
+            </label>
+            <input
+              id="schedule-location-address"
+              type="text"
+              placeholder="Venue, studio, or address..."
+              value={editLocationAddress}
+              onChange={(e) => setEditLocationAddress(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+        </div>
+
+        {user?.role !== "ADMIN" && (
+          <div>
+            <label htmlFor="schedule-change-reason" style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "4px" }}>
+              Reason for Change (Optional)
+            </label>
+            <input
+              id="schedule-change-reason"
+              type="text"
+              placeholder="Briefly note why the date, time, or location is changing..."
+              value={changeReason}
+              onChange={(e) => setChangeReason(e.target.value)}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px" }}
+            />
+          </div>
+        )}
+
+        <div>
+          <button
+            type="submit"
+            disabled={scheduleSaving}
+            style={{
+              padding: "9px 18px",
+              borderRadius: "var(--radius-sm)",
+              border: "none",
+              backgroundColor: "var(--color-primary)",
+              color: "#ffffff",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: scheduleSaving ? "not-allowed" : "pointer",
+            }}
+          >
+            {scheduleSaving
+              ? user?.role === "ADMIN"
+                ? "Updating..."
+                : "Submitting Change..."
+              : user?.role === "ADMIN"
+              ? "Save Location & Time"
+              : "Submit Change"}
+          </button>
+        </div>
+      </form>
 
       <form
         onSubmit={handleSaveChanges}
