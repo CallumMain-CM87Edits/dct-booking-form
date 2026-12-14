@@ -5,8 +5,19 @@ export const BOOKING_STATUSES = [
   "Approved",
   "Amended",
   "Postponed",
+  "Awaiting Assets",
+  "Assets in Review",
+  "Event Complete",
   "Rejected",
 ] as const;
+
+export const POST_EVENT_STAGES = [
+  "Awaiting Assets",
+  "Assets in Review",
+  "Event Complete",
+] as const;
+
+export type PostEventStage = (typeof POST_EVENT_STAGES)[number];
 
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
@@ -102,6 +113,7 @@ export interface BookingSubmissionResult {
   assignedStaff: AssignedStaffMember[];
   staffMasterUrl?: string;
   frameioUrl?: string;
+  frameioApproved?: boolean;
   sharepointUrl?: string;
   meetingTranscriptUrl?: string;
   meetingNotes?: string;

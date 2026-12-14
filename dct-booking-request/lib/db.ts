@@ -366,6 +366,7 @@ interface RawBookingRow {
   assigned_staff?: string | null;
   staff_master_url?: string | null;
   frameio_url?: string | null;
+  frameio_approved?: number | boolean | null;
   sharepoint_url?: string | null;
   meeting_transcript_url?: string | null;
   meeting_notes?: string | null;
@@ -411,6 +412,7 @@ function mapRowToBooking(row: RawBookingRow): BookingSubmissionResult {
     assignedStaff,
     staffMasterUrl: row.staff_master_url || undefined,
     frameioUrl: row.frameio_url || undefined,
+    frameioApproved: Boolean(row.frameio_approved) || row.status === "Event Complete",
     sharepointUrl: row.sharepoint_url || undefined,
     meetingTranscriptUrl: row.meeting_transcript_url || undefined,
     meetingNotes: row.meeting_notes || undefined,
@@ -499,6 +501,7 @@ function buildInsertBookingStatementWithSchema(
     assigned_staff: JSON.stringify(record.assignedStaff || []),
     staff_master_url: record.staffMasterUrl || "",
     frameio_url: record.frameioUrl || "",
+    frameio_approved: record.frameioApproved ? 1 : 0,
     sharepoint_url: record.sharepointUrl || "",
     meeting_transcript_url: record.meetingTranscriptUrl || "",
     meeting_notes: record.meetingNotes || "",
@@ -831,4 +834,51 @@ export async function deleteDiaryEventById(id: string): Promise<boolean> {
     .bind(id)
     .run();
   return res.success;
+}
+
+export async function updateBookingFrameioWorkflow(
+  reference: string,
+  params: {
+    frameioUrl?: string | null;
+    frameioApproved?: boolean;
+  }
+): Promise<void> {
+  const db = getD1();
+  const schema = await getBookingSchema(db);
+  const where = buildRefWhere(schema, reference);
+
+  const updates: string[] = [];
+  const values: unknown[] = [];
+
+  if (params.frameioUrl !== undefined && schema.has("frameio_url")) {
+    updates.push("frameio_url = ?");
+    values.push((params.frameioUrl || "").trim());
+  }
+
+  if (params.frameioApproved !== undefined) {
+    if (schema.has("frameio_approved")) {
+      updates.push("frameio_approved = ?");
+      values.push(params.frameioApproved ? 1 : 0);
+    }
+    if (schema.has("status")) {
+      const nextStatus: BookingStatus = params.frameioApproved
+        ? "Event Complete"
+        : (params.frameioUrl || "").trim()
+        ? "Assets in Review"
+        : "Awaiting Assets";
+      updates.push("status = ?");
+      values.push(nextStatus);
+    }
+  } else if (params.frameioUrl !== undefined && schema.has("status")) {
+    const cleanUrl = (params.frameioUrl || "").trim();
+    updates.push("status = ?");
+    values.push(cleanUrl ? "Assets in Review" : "Awaiting Assets");
+  }
+
+  if (updates.length === 0) return;
+
+  await db
+    .prepare(`UPDATE bookings SET ${updates.join(", ")} ${where.sql}`)
+    .bind(...values, ...where.binds)
+    .run();
 }

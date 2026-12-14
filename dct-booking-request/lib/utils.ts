@@ -50,6 +50,30 @@ export function addSixMonthsIsoDate(isoDate?: string | null): string {
 
 export function getStatusMeta(status: BookingStatus | string) {
   switch (status) {
+    case "Awaiting Assets":
+      return {
+        label: "Awaiting Assets",
+        symbol: "⏳",
+        bgVar: "#fff7ed",
+        borderVar: "#fb923c",
+        textVar: "#9a3412",
+      };
+    case "Assets in Review":
+      return {
+        label: "Assets in Review",
+        symbol: "👁",
+        bgVar: "#eff6ff",
+        borderVar: "#60a5fa",
+        textVar: "#1e40af",
+      };
+    case "Event Complete":
+      return {
+        label: "Event Complete",
+        symbol: "✓",
+        bgVar: "var(--status-approved-bg)",
+        borderVar: "var(--status-approved-border)",
+        textVar: "var(--status-approved-text)",
+      };
     case "Approved":
       return {
         label: "Approved",
@@ -92,4 +116,80 @@ export function getStatusMeta(status: BookingStatus | string) {
         textVar: "var(--status-pending-text, #b45309)",
       };
   }
+}
+
+export type BookingLifecycleCategory =
+  | "Upcoming"
+  | "Awaiting Assets"
+  | "Assets in Review"
+  | "Event Complete"
+  | "Pending"
+  | "Amended"
+  | "Postponed"
+  | "Rejected";
+
+function getEventReferenceEndMs(dateStr?: string | null, endDateStr?: string | null, timeRange?: string | null): number | null {
+  const isoDay = (endDateStr || dateStr || "").split("T")[0].trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) return null;
+  const [y, m, d] = isoDay.split("-").map(Number);
+
+  let endHour = 17;
+  let endMin = 0;
+  if (timeRange && timeRange.includes("-")) {
+    const right = timeRange.split("-")[1]?.trim() || "";
+    const tm = right.match(/^(\d{1,2}):(\d{2})$/);
+    if (tm) {
+      endHour = Math.min(23, Math.max(0, Number(tm[1])));
+      endMin = Math.min(59, Math.max(0, Number(tm[2])));
+    }
+  }
+
+  return Date.UTC(y, m - 1, d, endHour, endMin, 0, 0);
+}
+
+export function isPastEventBy24Hours(
+  params: { date?: string | null; endDate?: string | null; timeRange?: string | null },
+  nowMs: number = Date.now()
+): boolean {
+  const endMs = getEventReferenceEndMs(params.date, params.endDate, params.timeRange);
+  if (endMs === null) return false;
+  const twentyFourHoursMs = 24 * 60 * 60 * 1000;
+  return nowMs >= endMs + twentyFourHoursMs;
+}
+
+export function getEffectiveBookingCategory(
+  booking: {
+    status: string;
+    date?: string | null;
+    endDate?: string | null;
+    timeRange?: string | null;
+    frameioUrl?: string | null;
+    frameioApproved?: boolean;
+  },
+  nowMs: number = Date.now()
+): BookingLifecycleCategory {
+  if (booking.status === "Rejected") return "Rejected";
+  if (booking.status === "Postponed") return "Postponed";
+
+  const hasFrameio = Boolean((booking.frameioUrl || "").trim());
+  const isApprovedComplete =
+    Boolean(booking.frameioApproved) || booking.status === "Event Complete";
+
+  if (isApprovedComplete) {
+    return "Event Complete";
+  }
+
+  if (hasFrameio) {
+    return "Assets in Review";
+  }
+
+  if (isPastEventBy24Hours(booking, nowMs)) {
+    return "Awaiting Assets";
+  }
+
+  if (booking.status === "Pending" || booking.status === "Amended") {
+    return booking.status;
+  }
+
+  return "Upcoming";
 }

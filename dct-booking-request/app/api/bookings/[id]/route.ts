@@ -7,6 +7,7 @@ import {
   updateBookingDecision,
   updateBookingAssignedStaff,
   updateBookingDeliverableLinks,
+  updateBookingFrameioWorkflow,
   updateBookingDeliverablesAndMeeting,
   updateBookingDetailsByUser,
 } from "@/lib/db";
@@ -29,6 +30,7 @@ interface BookingPatchBody extends Record<string, unknown> {
   assignedStaff?: unknown;
   staffMasterUrl?: unknown;
   frameioUrl?: unknown;
+  frameioApproved?: unknown;
   sharepointUrl?: unknown;
   deliverables?: unknown;
   meetingTranscriptUrl?: unknown;
@@ -238,6 +240,38 @@ ${reasonNote}`
       }
     }
 
+    if (typeof body.frameioApproved === "boolean" && isStaffOrAdmin) {
+      const nextApproved = body.frameioApproved;
+      const candidateFrameioUrl =
+        typeof body.frameioUrl === "string"
+          ? body.frameioUrl.trim() || null
+          : existing.frameioUrl || null;
+
+      await updateBookingFrameioWorkflow(existing.reference, {
+        frameioUrl: candidateFrameioUrl,
+        frameioApproved: nextApproved,
+      });
+
+      const nextStatus: BookingStatus = nextApproved
+        ? "Event Complete"
+        : candidateFrameioUrl
+        ? "Assets in Review"
+        : "Awaiting Assets";
+
+      if (nextStatus !== existing.status) {
+        const refreshed = await findBookingByRef(existing.reference);
+        await notifyBookingStatusChanged({
+          booking: refreshed || { ...existing, status: nextStatus, frameioApproved: nextApproved },
+          previousStatus: existing.status,
+          newStatus: nextStatus,
+          origin: request.nextUrl.origin,
+        });
+      }
+
+      const updated = await findBookingByRef(existing.reference);
+      return NextResponse.json({ booking: updated }, { status: 200 });
+    }
+
     if (Array.isArray(body.assignedStaff) && isStaffOrAdmin) {
       await updateBookingAssignedStaff(
         existing.reference,
@@ -281,6 +315,12 @@ ${reasonNote}`
         frameioUrl: nextFrameioUrl,
         sharepointUrl: nextSharepointUrl,
       });
+
+      if (body.frameioUrl !== undefined) {
+        await updateBookingFrameioWorkflow(existing.reference, {
+          frameioUrl: nextFrameioUrl,
+        });
+      }
 
       if (frameioAddedUrl || sharepointAddedUrl) {
         await notifyBookingAssetLinksAdded({
