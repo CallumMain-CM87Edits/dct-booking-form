@@ -8,6 +8,7 @@ import {
   bookingFormSchema,
   BookingFormValues,
   BookingSubmissionResult,
+  MemberRecord,
   CLASSIFICATIONS,
   BRANDS,
   BOOKING_TYPES,
