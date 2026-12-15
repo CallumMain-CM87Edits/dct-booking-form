@@ -17,6 +17,11 @@ interface LoginBody extends Record<string, unknown> {
 }
 
 export async function POST(request: NextRequest) {
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+
   const rl = checkEdgeRateLimit({
     key: `login:${ip}`,
     limit: 12,
