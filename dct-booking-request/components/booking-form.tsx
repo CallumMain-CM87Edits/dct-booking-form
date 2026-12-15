@@ -110,7 +110,7 @@ export function BookingForm() {
       endDate: getUkLocalIsoDate(0),
       startTime: "09:00",
       endTime: "17:00",
-      locationMode: "Riverside/Zencastr",
+      locationMode: "Physical Location",
       locationAddress: "",
       photographerRequired: false,
       additionalStaff: [],

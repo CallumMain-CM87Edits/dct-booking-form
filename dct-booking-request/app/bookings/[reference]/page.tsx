@@ -1371,15 +1371,13 @@ export default function BookingDetailPage() {
                   </div>
                   <div>
                     <label htmlFor="admin-edit-location-address" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                      Location Address / Venue
+                      Location Address / Venue Search
                     </label>
-                    <input
-                      id="admin-edit-location-address"
-                      type="text"
-                      value={adminEditLocationAddress}
-                      onChange={(e) => setAdminEditLocationAddress(e.target.value)}
-                      placeholder="Address or venue..."
-                      style={{ width: "100%", padding: "7px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border-strong)", fontSize: "13px", backgroundColor: "#ffffff" }}
+                    <LocationSearch
+                      initialAddress={adminEditLocationAddress}
+                      onSelectLocation={({ address }) =>
+                        setAdminEditLocationAddress(address)
+                      }
                     />
                   </div>
                 </div>
