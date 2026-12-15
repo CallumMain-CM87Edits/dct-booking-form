@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  createSessionToken,
   getSharedSessionCookieOptions,
   SESSION_COOKIE_NAME,
+  signSessionToken,
   verifyPassword,
 } from "@/lib/auth";
 import { findUserByEmail } from "@/lib/db";
 import { readJsonBody } from "@/lib/http-json";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkEdgeRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "edge";
 
-interface LoginBody {
+interface LoginBody extends Record<string, unknown> {
   email?: unknown;
   password?: unknown;
 }
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     request.headers.get("cf-connecting-ip") ||
     request.headers.get("x-forwarded-for") ||
     "unknown";
-  const rl = checkRateLimit(`login:${ip}`, 12, 60_000);
+  const rl = checkEdgeRateLimit(`login:${ip}`, 12, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many login attempts. Please wait a minute and try again." },
@@ -50,7 +50,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const valid = await verifyPassword(password, user.salt, user.password_hash);
+    const valid = await verifyPassword(
+      password,
+      user.password_hash,
+      user.salt ?? null
+    );
     if (!valid) {
       return NextResponse.json(
         { error: "Invalid email or password." },
@@ -58,7 +62,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const mustChangePassword = Boolean(user.must_reset_password);
+    const rawRecord = user as unknown as Record<string, unknown>;
+    const mustChangePassword = Boolean(
+      rawRecord.must_reset_password ?? rawRecord.must_change_password
+    );
+
     const sessionUser = {
       id: user.id,
       email: user.email,
@@ -67,7 +75,7 @@ export async function POST(request: NextRequest) {
       mustChangePassword,
     };
 
-    const token = await createSessionToken(sessionUser);
+    const token = await signSessionToken(sessionUser);
     const response = NextResponse.json({ user: sessionUser }, { status: 200 });
     response.cookies.set(
       SESSION_COOKIE_NAME,

@@ -2,17 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import { readJsonResponse } from "@/lib/http-json";
+import { UserRole } from "@/lib/auth";
 
 interface UserRecord {
   id: string;
   email: string;
   name: string;
-  role: "ADMIN" | "AV_STAFF" | "BOOKING";
+  role: UserRole;
   must_change_password?: number;
   created_at: string;
 }
-
-const SHOW_BULK_IMPORT = false;
 
 export default function UsersManagementPage() {
   const [users, setUsers] = useState<UserRecord[]>([]);
@@ -25,7 +24,7 @@ export default function UsersManagementPage() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"ADMIN" | "AV_STAFF" | "BOOKING">("BOOKING");
+  const [role, setRole] = useState<UserRole>("BOOKING");
   const [tempPassword, setTempPassword] = useState("");
   const [creatingSingle, setCreatingSingle] = useState(false);
 
@@ -93,10 +92,7 @@ export default function UsersManagementPage() {
     }
   };
 
-  const handleRoleChange = async (
-    target: UserRecord,
-    nextRole: "ADMIN" | "AV_STAFF" | "BOOKING"
-  ) => {
+  const handleRoleChange = async (target: UserRecord, nextRole: UserRole) => {
     if (target.role === nextRole) return;
     setUpdatingRoleUserId(target.id);
     setError(null);
@@ -137,14 +133,6 @@ export default function UsersManagementPage() {
   };
 
   const handleForcePasswordReset = async (target: UserRecord) => {
-    if (
-      !window.confirm(
-        `Force a password reset for ${target.name} (${target.email}) and send them a notification email?`
-      )
-    ) {
-      return;
-    }
-
     setResettingUserId(target.id);
     setError(null);
     setSuccessMsg(null);
@@ -168,18 +156,9 @@ export default function UsersManagementPage() {
         return;
       }
 
-      if (data?.emailSent) {
-        setSuccessMsg(
-          `Password reset for ${target.email} and notification email sent. Temporary password: ${data.tempPassword || ""}`
-        );
-      } else {
-        setSuccessMsg(
-          `Password reset in database for ${target.email} (Temporary password: ${data?.tempPassword || ""}), but email could not be sent${
-            data?.emailWarning ? `: ${data.emailWarning}` : "."
-          }`
-        );
-      }
-
+      setSuccessMsg(
+        `Password reset for ${target.email}. Temporary password: ${data?.tempPassword || ""}`
+      );
       await loadUsers();
     } catch {
       setResettingUserId(null);
@@ -188,7 +167,6 @@ export default function UsersManagementPage() {
   };
 
   const handleDeleteUser = async (userId: string, userEmail: string) => {
-    if (!window.confirm(`Remove user ${userEmail}?`)) return;
     setError(null);
     setSuccessMsg(null);
     try {
@@ -288,8 +266,6 @@ export default function UsersManagementPage() {
         </div>
       )}
 
-      {SHOW_BULK_IMPORT && null}
-
       <form
         onSubmit={handleSingleCreate}
         style={{
@@ -343,9 +319,7 @@ export default function UsersManagementPage() {
           />
           <select
             value={role}
-            onChange={(e) =>
-              setRole(e.target.value as "ADMIN" | "AV_STAFF" | "BOOKING")
-            }
+            onChange={(e) => setRole(e.target.value as UserRole)}
             style={{
               padding: "8px 10px",
               borderRadius: "4px",
@@ -355,8 +329,8 @@ export default function UsersManagementPage() {
               fontSize: "13px",
             }}
           >
-            <option value="EDITORIAL">EDITORIAL</option>
-            <option value="BOOKING">BOOKING (Requester)</option>
+            <option value="BOOKING">BOOKING (Events / Requester)</option>
+            <option value="EDITORIAL">EDITORIAL (Editorial Hub)</option>
             <option value="AV_STAFF">AV_STAFF (Production)</option>
             <option value="ADMIN">ADMIN</option>
           </select>
@@ -453,10 +427,7 @@ export default function UsersManagementPage() {
                           disabled={isUpdatingRole}
                           value={u.role}
                           onChange={(e) =>
-                            void handleRoleChange(
-                              u,
-                              e.target.value as "ADMIN" | "AV_STAFF" | "BOOKING"
-                            )
+                            void handleRoleChange(u, e.target.value as UserRole)
                           }
                           style={{
                             padding: "5px 8px",
@@ -470,6 +441,7 @@ export default function UsersManagementPage() {
                           }}
                         >
                           <option value="BOOKING">BOOKING</option>
+                          <option value="EDITORIAL">EDITORIAL</option>
                           <option value="AV_STAFF">AV_STAFF</option>
                           <option value="ADMIN">ADMIN</option>
                         </select>
