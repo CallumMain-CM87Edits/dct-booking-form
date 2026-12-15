@@ -1,28 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUserFromRequest, hashPassword, UserRole } from "@/lib/auth";
-import { readJsonBody } from "@/lib/http-json";
 import {
-  listAllUsers,
-  insertUser,
+  generateSaltHex,
+  getSessionUserFromRequest,
+  hashPassword,
+  UserRole,
+} from "@/lib/auth";
+import {
+  createUser,
   deleteUserById,
-  updateUserPassword,
-  updateUserRole,
   findUserByEmail,
-  findUserById,
+  listUsers,
+  updateUserRole,
 } from "@/lib/db";
+import { readJsonBody } from "@/lib/http-json";
 
 export const runtime = "edge";
 
-const VALID_ROLES: UserRole[] = ["ADMIN", "AV_STAFF", "BOOKING"];
+const VALID_ROLES: UserRole[] = ["ADMIN", "AV_STAFF", "BOOKING", "EDITORIAL"];
+
+interface CreateUserBody {
+  email?: unknown;
+  name?: unknown;
+  role?: unknown;
+  password?: unknown;
+}
+
+interface PatchUserBody {
+  userId?: unknown;
+  role?: unknown;
+}
 
 export async function GET(request: NextRequest) {
+  const actor = await getSessionUserFromRequest(request);
+  if (!actor || actor.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
   try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user || user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    const users = await listAllUsers();
-    return NextResponse.json({ users, currentUser: user }, { status: 200 });
+    const users = await listUsers();
+    return NextResponse.json({ users }, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to load users.";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -30,29 +46,34 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const actor = await getSessionUserFromRequest(request);
+  if (!actor || actor.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
   try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user || user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const body = (await readJsonBody<CreateUserBody>(request)) || {};
+    const email =
+      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const role =
+      typeof body.role === "string" ? (body.role.trim() as UserRole) : "BOOKING";
+    const password = typeof body.password === "string" ? body.password : "";
+
+    if (!email || !name || !password) {
+      return NextResponse.json(
+        { error: "Name, email, and initial password are required." },
+        { status: 400 }
+      );
     }
 
-    const body = (await readJsonBody<{ email?: unknown; name?: unknown; role?: unknown; temporaryPassword?: unknown; password?: unknown }>(request)) || {};
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
-    const role = body?.role as UserRole;
-    const temporaryPassword =
-      typeof body?.temporaryPassword === "string"
-        ? body.temporaryPassword
-        : typeof body?.password === "string"
-        ? body.password
-        : "";
+    if (!VALID_ROLES.includes(role)) {
+      return NextResponse.json({ error: "Invalid user role." }, { status: 400 });
+    }
 
-    if (!email || !name || !VALID_ROLES.includes(role) || temporaryPassword.length < 8) {
+    if (password.length < 8) {
       return NextResponse.json(
-        {
-          error:
-            "Name, valid email, role, and a temporary password (min 8 chars) are required.",
-        },
+        { error: "Initial password must be at least 8 characters." },
         { status: 400 }
       );
     }
@@ -60,18 +81,21 @@ export async function POST(request: NextRequest) {
     const existing = await findUserByEmail(email);
     if (existing) {
       return NextResponse.json(
-        { error: "A user with that email already exists." },
+        { error: "A user with this email already exists." },
         { status: 409 }
       );
     }
 
-    const passwordHash = await hashPassword(temporaryPassword);
-    const created = await insertUser({
+    const salt = generateSaltHex(16);
+    const passwordHash = await hashPassword(password, salt);
+
+    const created = await createUser({
       email,
       name,
       role,
       passwordHash,
-      mustChangePassword: 1,
+      salt,
+      mustResetPassword: true,
     });
 
     return NextResponse.json({ user: created }, { status: 201 });
@@ -82,103 +106,62 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const actor = await getSessionUserFromRequest(request);
+  if (!actor || actor.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
   try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user || user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const body = (await readJsonBody<PatchUserBody>(request)) || {};
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const role =
+      typeof body.role === "string" ? (body.role.trim() as UserRole) : null;
 
-    const body =
-      (await readJsonBody<{
-        userId?: unknown;
-        role?: unknown;
-        newPassword?: unknown;
-      }>(request)) || {};
-    const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
-    const nextRole =
-      typeof body?.role === "string"
-        ? (body.role.trim().toUpperCase() as UserRole)
-        : undefined;
-    const newPassword =
-      typeof body?.newPassword === "string" ? body.newPassword : "";
-
-    if (!userId) {
+    if (!userId || !role || !VALID_ROLES.includes(role)) {
       return NextResponse.json(
-        { error: "User ID is required." },
+        { error: "Valid userId and role are required." },
         { status: 400 }
       );
     }
 
-    const target = await findUserById(userId);
-    if (!target) {
-      return NextResponse.json({ error: "User not found." }, { status: 404 });
-    }
-
-    if (nextRole !== undefined) {
-      if (!VALID_ROLES.includes(nextRole)) {
-        return NextResponse.json(
-          { error: "Role must be one of ADMIN, AV_STAFF, or BOOKING." },
-          { status: 400 }
-        );
-      }
-      if (userId === user.id && nextRole !== "ADMIN") {
-        return NextResponse.json(
-          { error: "You cannot demote your own active ADMIN account." },
-          { status: 400 }
-        );
-      }
-      await updateUserRole(userId, nextRole);
-    }
-
-    if (newPassword) {
-      if (newPassword.length < 8) {
-        return NextResponse.json(
-          { error: "New password must be at least 8 characters." },
-          { status: 400 }
-        );
-      }
-      const passwordHash = await hashPassword(newPassword);
-      await updateUserPassword(userId, passwordHash, 1);
-    }
-
-    if (nextRole === undefined && !newPassword) {
+    if (userId === actor.id && role !== "ADMIN") {
       return NextResponse.json(
-        { error: "No valid update fields provided." },
+        { error: "You cannot remove your own ADMIN role." },
         { status: 400 }
       );
     }
 
-    const users = await listAllUsers();
-    const updatedUser = users.find((u) => u.id === userId) || null;
-    return NextResponse.json({ success: true, user: updatedUser, users }, { status: 200 });
+    await updateUserRole(userId, role);
+    const users = await listUsers();
+    return NextResponse.json({ users }, { status: 200 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update user.";
+    const message =
+      err instanceof Error ? err.message : "Failed to update user role.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
+  const actor = await getSessionUserFromRequest(request);
+  if (!actor || actor.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
   try {
-    const user = await getSessionUserFromRequest(request);
-    if (!user || user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("id") || "";
-
+    const userId = (searchParams.get("userId") || "").trim();
     if (!userId) {
-      return NextResponse.json({ error: "User ID is required." }, { status: 400 });
+      return NextResponse.json({ error: "userId is required." }, { status: 400 });
     }
-    if (userId === user.id) {
+    if (userId === actor.id) {
       return NextResponse.json(
-        { error: "You cannot delete your own active admin account." },
+        { error: "You cannot delete your own account." },
         { status: 400 }
       );
     }
 
     await deleteUserById(userId);
-    return NextResponse.json({ success: true }, { status: 200 });
+    return NextResponse.json({ ok: true }, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to delete user.";
     return NextResponse.json({ error: message }, { status: 500 });

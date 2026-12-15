@@ -1,15 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyPassword, createSessionCookie } from "@/lib/auth";
+import {
+  createSessionToken,
+  getSharedSessionCookieOptions,
+  SESSION_COOKIE_NAME,
+  verifyPassword,
+} from "@/lib/auth";
 import { findUserByEmail } from "@/lib/db";
 import { readJsonBody } from "@/lib/http-json";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "edge";
 
+interface LoginBody {
+  email?: unknown;
+  password?: unknown;
+}
+
 export async function POST(request: NextRequest) {
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for") ||
+    "unknown";
+  const rl = checkRateLimit(`login:${ip}`, 12, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many login attempts. Please wait a minute and try again." },
+      { status: 429 }
+    );
+  }
+
   try {
-    const body = await readJsonBody<{ email?: unknown; password?: unknown }>(request);
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body?.password === "string" ? body.password : "";
+    const body = (await readJsonBody<LoginBody>(request)) || {};
+    const email =
+      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body.password === "string" ? body.password : "";
 
     if (!email || !password) {
       return NextResponse.json(
@@ -26,7 +50,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const valid = await verifyPassword(password, user.password_hash, user.salt);
+    const valid = await verifyPassword(password, user.salt, user.password_hash);
     if (!valid) {
       return NextResponse.json(
         { error: "Invalid email or password." },
@@ -34,32 +58,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const mustChangePassword = Boolean(user.must_change_password);
-    const cookie = await createSessionCookie({
+    const mustChangePassword = Boolean(user.must_reset_password);
+    const sessionUser = {
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
       mustChangePassword,
-    });
+    };
 
-    const response = NextResponse.json(
-      {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        },
-        mustChangePassword,
-      },
-      { status: 200 }
+    const token = await createSessionToken(sessionUser);
+    const response = NextResponse.json({ user: sessionUser }, { status: 200 });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      token,
+      getSharedSessionCookieOptions(60 * 60 * 24 * 7)
     );
 
-    response.cookies.set(cookie);
     return response;
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Authentication error.";
+    const message =
+      err instanceof Error ? err.message : "Failed to complete login.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
