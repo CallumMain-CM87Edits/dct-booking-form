@@ -36,8 +36,8 @@ export default function AdminQueuePage() {
   const [brandFilter, setBrandFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortOrder, setSortOrder] = useState<
-    "SHOOT_ASC" | "SHOOT_DESC" | "SUBMITTED_DESC" | "SUBMITTED_ASC"
-  >("SHOOT_ASC");
+    "SUBMITTED_DESC" | "SHOOT_DESC"
+  >("SUBMITTED_DESC");
 
   useEffect(() => {
     let active = true;
@@ -150,11 +150,6 @@ export default function AdminQueuePage() {
         );
       })
       .sort((a, b) => {
-        if (sortOrder === "SHOOT_ASC") {
-          const shootCmp = (a.date || "").localeCompare(b.date || "");
-          if (shootCmp !== 0) return shootCmp;
-        }
-
         if (sortOrder === "SHOOT_DESC") {
           const shootCmp = (b.date || "").localeCompare(a.date || "");
           if (shootCmp !== 0) return shootCmp;
@@ -163,17 +158,17 @@ export default function AdminQueuePage() {
         const timeA = getSubmissionTimestamp(a);
         const timeB = getSubmissionTimestamp(b);
         if (timeA !== timeB) {
-          return sortOrder === "SUBMITTED_ASC" ? timeA - timeB : timeB - timeA;
+          return timeB - timeA;
         }
 
         const rawSubCmp = (b.submittedAt || "").localeCompare(
           a.submittedAt || ""
         );
         if (rawSubCmp !== 0) {
-          return sortOrder === "SUBMITTED_ASC" ? -rawSubCmp : rawSubCmp;
+          return rawSubCmp;
         }
 
-        return (a.date || "").localeCompare(b.date || "");
+        return (b.date || "").localeCompare(a.date || "");
       });
   }, [bookings, statusFilter, brandFilter, searchQuery, sortOrder]);
 
@@ -248,7 +243,7 @@ export default function AdminQueuePage() {
             }}
           >
             {user
-              ? `Signed in as ${user.name} (${user.role}) — Ordered by shoot date (earliest first by default).`
+              ? `Signed in as ${user.name} (${user.role}) — Ordered by submission date (most recently submitted at the top).`
               : "Manage incoming booking approvals, crew assignments, and post-production review links."}
           </p>
         </div>
@@ -465,10 +460,8 @@ export default function AdminQueuePage() {
           onChange={(e) =>
             setSortOrder(
               e.target.value as
-                | "SHOOT_ASC"
-                | "SHOOT_DESC"
                 | "SUBMITTED_DESC"
-                | "SUBMITTED_ASC"
+                | "SHOOT_DESC"
             )
           }
           style={{
@@ -480,10 +473,8 @@ export default function AdminQueuePage() {
             fontSize: "13px",
           }}
         >
-          <option value="SHOOT_ASC">Sort: Shoot Date (Earliest First)</option>
-          <option value="SHOOT_DESC">Sort: Shoot Date (Newest First)</option>
           <option value="SUBMITTED_DESC">Sort: Recently Submitted First</option>
-          <option value="SUBMITTED_ASC">Sort: Earliest Submitted First</option>
+          <option value="SHOOT_DESC">Sort: Shoot Date (Newest First)</option>
         </select>
 
         <input
