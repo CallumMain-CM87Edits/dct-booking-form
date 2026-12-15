@@ -17,11 +17,11 @@ interface LoginBody extends Record<string, unknown> {
 }
 
 export async function POST(request: NextRequest) {
-  const ip =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for") ||
-    "unknown";
-  const rl = checkEdgeRateLimit(`login:${ip}`, 12, 60_000);
+  const rl = checkEdgeRateLimit({
+    key: `login:${ip}`,
+    limit: 12,
+    windowMs: 60_000,
+  });
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many login attempts. Please wait a minute and try again." },
