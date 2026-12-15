@@ -1,41 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  createSessionToken,
   getSharedSessionCookieOptions,
-  SESSION_COOKIE_NAME,
-  signSessionToken,
+  normalizeRole,
   verifyPassword,
 } from "@/lib/auth";
-import { findUserByEmail } from "@/lib/db";
-import { readJsonBody } from "@/lib/http-json";
 import { checkEdgeRateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/http-json";
+import { findUserByEmail } from "@/lib/db";
 
 export const runtime = "edge";
 
-interface LoginBody extends Record<string, unknown> {
+interface LoginRequestBody extends Record<string, unknown> {
   email?: unknown;
   password?: unknown;
 }
 
 export async function POST(request: NextRequest) {
-  const ip =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
-
-  const rl = checkEdgeRateLimit({
-    key: `login:${ip}`,
-    limit: 12,
-    windowMs: 60_000,
-  });
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many login attempts. Please wait a minute and try again." },
-      { status: 429 }
-    );
-  }
-
   try {
-    const body = (await readJsonBody<LoginBody>(request)) || {};
+    const ip =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+
+    const rateLimit = await checkEdgeRateLimit({
+      key: `login:${ip}`,
+      limit: 12,
+      windowMs: 60_000,
+    });
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please wait a minute and try again." },
+        { status: 429 }
+      );
+    }
+
+    const body = (await readJsonBody<LoginRequestBody>(request)) || {};
     const email =
       typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
@@ -55,43 +56,51 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const valid = await verifyPassword(
+    const isValid = await verifyPassword(
       password,
-      user.password_hash,
-      user.salt ?? null
+      user.password_hash ?? "",
+      user.salt ?? ""
     );
-    if (!valid) {
+
+    if (!isValid) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
       );
     }
 
-    const rawRecord = user as unknown as Record<string, unknown>;
-    const mustChangePassword = Boolean(
-      rawRecord.must_reset_password ?? rawRecord.must_change_password
-    );
+    const rawRecord = user as unknown as {
+      must_reset_password?: number | null;
+      must_change_password?: number | null;
+    };
+    const rawMustReset =
+      rawRecord.must_reset_password ?? rawRecord.must_change_password ?? 0;
 
     const sessionUser = {
       id: user.id,
       email: user.email,
       name: user.name,
-      role: user.role,
-      mustChangePassword,
+      role: normalizeRole(user.role),
+      mustChangePassword: Boolean(rawMustReset),
     };
 
-    const token = await signSessionToken(sessionUser);
+    const token = await createSessionToken(sessionUser);
+    const cookieOpts = getSharedSessionCookieOptions();
+
     const response = NextResponse.json({ user: sessionUser }, { status: 200 });
-    response.cookies.set(
-      SESSION_COOKIE_NAME,
-      token,
-      getSharedSessionCookieOptions(60 * 60 * 24 * 7)
-    );
+    response.cookies.set(cookieOpts.name, token, {
+      httpOnly: cookieOpts.httpOnly,
+      sameSite: cookieOpts.sameSite,
+      secure: cookieOpts.secure,
+      path: cookieOpts.path,
+      domain: cookieOpts.domain,
+      maxAge: cookieOpts.maxAge,
+    });
 
     return response;
   } catch (err: unknown) {
     const message =
-      err instanceof Error ? err.message : "Failed to complete login.";
+      err instanceof Error ? err.message : "Failed to sign in.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
