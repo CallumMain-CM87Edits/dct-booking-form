@@ -82,13 +82,13 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-
-    const passwordHash = await hashPassword(temporaryPassword);
+    const { passwordHash, salt } = await hashPassword(temporaryPassword);
     const created = await insertUser({
       email,
       name,
       role,
       passwordHash,
+      salt,
       mustChangePassword: 1,
     });
 

@@ -18,13 +18,12 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 export function getSharedSessionCookieOptions(
   maxAgeSeconds = SESSION_MAX_AGE_SECONDS
 ) {
-  const isProd = process.env.NODE_ENV === "production";
   return {
     httpOnly: true,
-    secure: isProd,
+    secure: true,
     sameSite: "lax" as const,
     path: "/",
-    ...(isProd ? { domain: SHARED_COOKIE_DOMAIN } : {}),
+    domain: SHARED_COOKIE_DOMAIN,
     maxAge: maxAgeSeconds,
   };
 }
@@ -157,7 +156,7 @@ export async function getSessionUserFromRequest(
 export async function hashPassword(
   password: string,
   providedSalt?: string
-): Promise<string> {
+): Promise<{ passwordHash: string; salt: string }> {
   const saltBytes = providedSalt
     ? decodeSalt(providedSalt)
     : crypto.getRandomValues(new Uint8Array(16));
@@ -180,7 +179,10 @@ export async function hashPassword(
     keyMaterial,
     256
   );
-  return `${saltHex}:${toHex(new Uint8Array(derived))}`;
+  return {
+    passwordHash: toHex(new Uint8Array(derived)),
+    salt: saltHex,
+  };
 }
 
 export async function verifyPassword(
@@ -190,14 +192,18 @@ export async function verifyPassword(
 ): Promise<boolean> {
   if (!storedHash) return false;
   if (storedHash.includes(":")) {
-    const [saltPart] = storedHash.split(":");
+    const [saltPart, hashPart] = storedHash.split(":");
     const recomputed = await hashPassword(password, saltPart);
-    return recomputed === storedHash;
+    return recomputed.passwordHash === hashPart;
   }
   if (storedSalt) {
     const recomputed = await hashPassword(password, storedSalt);
-    const [, hexPart] = recomputed.split(":");
-    return hexPart === storedHash || recomputed === storedHash;
+    const derivedBytes = fromHex(recomputed.passwordHash);
+    const derivedB64 = toBase64Url(derivedBytes);
+    return (
+      recomputed.passwordHash === storedHash ||
+      derivedB64 === storedHash
+    );
   }
   return false;
 }
