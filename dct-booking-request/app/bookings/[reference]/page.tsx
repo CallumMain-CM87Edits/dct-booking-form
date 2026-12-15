@@ -1,10 +1,10 @@
-import { LocationSearch } from "@/components/location-search";
 "use client";
 
 export const runtime = "edge";
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { LocationSearch } from "@/components/location-search";
 import {
   AssignedStaffMember,
   BookingStatus,
