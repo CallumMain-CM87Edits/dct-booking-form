@@ -5,12 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SessionUser } from "@/lib/auth";
 import { readJsonResponse } from "@/lib/http-json";
-import styles from "./nav-bar.module.css";
 
 export function NavBar() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -24,17 +22,15 @@ export function NavBar() {
   }, []);
 
   useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
     if (pathname === "/login") {
       setUser(null);
       return;
     }
     fetch("/api/auth/me")
       .then((res) =>
-        res.ok ? readJsonResponse<{ user?: SessionUser }>(res) : Promise.resolve(null)
+        res.ok
+          ? readJsonResponse<{ user?: SessionUser }>(res)
+          : Promise.resolve(null)
       )
       .then((data) => {
         if (data?.user) setUser(data.user);
@@ -52,34 +48,52 @@ export function NavBar() {
   };
 
   const handleLogout = async () => {
-    setMobileMenuOpen(false);
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     router.push("/login");
     router.refresh();
   };
 
-  const navItems = [
-    { href: "/", label: "Dashboard" },
-    { href: "/new", label: "New Request" },
-    { href: "/calendar", label: "Calendar" },
-    { href: "/admin", label: "Booking Queue" },
-    { href: "/members", label: "Member Hub" },
-    { href: "/archive", label: "Event Archive" },
-  ];
-
-  const isRouteActive = (href: string) =>
-    href === "/"
-      ? pathname === "/"
-      : pathname === href || pathname.startsWith(`${href}/`);
+  const isStaffOrAdmin =
+    user?.role === "ADMIN" || user?.role === "AV_STAFF";
+  const canSeeEditorialHub =
+    user?.role === "EDITORIAL" ||
+    user?.role === "ADMIN" ||
+    user?.role === "AV_STAFF";
 
   return (
-    <header className={styles.header}>
-      <div className={styles.inner}>
+    <header
+      style={{
+        backgroundColor: "var(--color-bg-card)",
+        borderBottom: "1px solid var(--color-border)",
+        position: "sticky",
+        top: 0,
+        zIndex: 100,
+      }}
+    >
+      <div
+        style={{
+          maxWidth: "1260px",
+          margin: "0 auto",
+          minHeight: "52px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "16px",
+          padding: "8px 28px",
+        }}
+      >
         <Link
           href="/"
           aria-label="Energy Video Production System — Home Dashboard"
-          className={styles.brandLink}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            textDecoration: "none",
+            color: "var(--color-text-main)",
+          }}
         >
           <img
             src="/brand-logo.svg"
@@ -87,48 +101,165 @@ export function NavBar() {
             aria-hidden="true"
             className="brand-logo"
           />
-          <span className={styles.brandTitle}>
+          <span style={{ fontSize: "14px", fontWeight: 600, whiteSpace: "nowrap" }}>
             Energy Video Production System
           </span>
         </Link>
 
-        {/* Desktop Navigation */}
-        <div className={styles.desktopArea}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+            flexShrink: 0,
+          }}
+        >
           {user && (
-            <nav aria-label="Primary navigation" className={styles.desktopNav}>
-              {navItems.map((item) => {
-                const active = isRouteActive(item.href);
-                return (
+            <nav
+              aria-label="Primary navigation"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "14px",
+                fontSize: "13px",
+                fontWeight: 600,
+                flexWrap: "nowrap",
+              }}
+            >
+              <Link
+                href="/"
+                aria-current={pathname === "/" ? "page" : undefined}
+                style={{
+                  color:
+                    pathname === "/"
+                      ? "var(--color-primary)"
+                      : "var(--color-text-main)",
+                  textDecoration: pathname === "/" ? "underline" : "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Dashboard
+              </Link>
+              <Link
+                href="/new"
+                aria-current={pathname === "/new" ? "page" : undefined}
+                style={{
+                  color:
+                    pathname === "/new"
+                      ? "var(--color-primary)"
+                      : "var(--color-text-main)",
+                  textDecoration: pathname === "/new" ? "underline" : "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                New Request
+              </Link>
+              <Link
+                href="/calendar"
+                aria-current={pathname === "/calendar" ? "page" : undefined}
+                style={{
+                  color:
+                    pathname === "/calendar"
+                      ? "var(--color-primary)"
+                      : "var(--color-text-main)",
+                  textDecoration: pathname === "/calendar" ? "underline" : "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Calendar
+              </Link>
+
+              {isStaffOrAdmin && (
+                <>
                   <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`${styles.navLink} ${
-                      active ? styles.navLinkActive : ""
-                    }`}
+                    href="/admin"
+                    aria-current={pathname === "/admin" ? "page" : undefined}
+                    style={{
+                      color:
+                        pathname === "/admin"
+                          ? "var(--color-primary)"
+                          : "var(--color-text-main)",
+                      textDecoration: pathname === "/admin" ? "underline" : "none",
+                      whiteSpace: "nowrap",
+                    }}
                   >
-                    {item.label}
+                    Booking Queue
                   </Link>
-                );
-              })}
+                  <Link
+                    href="/archive"
+                    aria-current={pathname === "/archive" ? "page" : undefined}
+                    style={{
+                      color:
+                        pathname === "/archive"
+                          ? "var(--color-primary)"
+                          : "var(--color-text-main)",
+                      textDecoration: pathname === "/archive" ? "underline" : "none",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Event Archive
+                  </Link>
+                  <Link
+                    href="/members"
+                    aria-current={pathname === "/members" ? "page" : undefined}
+                    style={{
+                      color:
+                        pathname === "/members"
+                          ? "var(--color-primary)"
+                          : "var(--color-text-main)",
+                      textDecoration: pathname === "/members" ? "underline" : "none",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Member Hub
+                  </Link>
+                </>
+              )}
 
               {user.role === "ADMIN" && (
                 <Link
                   href="/users"
-                  aria-current={isRouteActive("/users") ? "page" : undefined}
-                  className={`${styles.navLink} ${
-                    isRouteActive("/users") ? styles.navLinkActive : ""
-                  }`}
+                  aria-current={pathname === "/users" ? "page" : undefined}
+                  style={{
+                    color:
+                      pathname === "/users"
+                        ? "var(--color-primary)"
+                        : "var(--color-text-main)",
+                    textDecoration: pathname === "/users" ? "underline" : "none",
+                    whiteSpace: "nowrap",
+                  }}
                 >
                   Manage Users
                 </Link>
+              )}
+
+              {canSeeEditorialHub && (
+                <a
+                  href="https://editorial.evbooking.link"
+                  style={{
+                    color: "var(--color-text-main)",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Editorial Hub
+                </a>
               )}
 
               <a
                 href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
                 target="_blank"
                 rel="noopener noreferrer"
-                className={styles.travelBtn}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: "4px",
+                  backgroundColor: "var(--color-primary)",
+                  color: theme === "dark" ? "#0f141a" : "#ffffff",
+                  textDecoration: "none",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
               >
                 Book Travel
                 <span className="sr-only"> (opens in new tab)</span>
@@ -136,150 +267,57 @@ export function NavBar() {
             </nav>
           )}
 
-          <div className={styles.utilityGroup}>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              className={styles.themeBtn}
-            >
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
-
-            {user && (
-              <>
-                <span className={styles.userBadge}>
-                  {user.name} ({user.role.replace("_", " ")})
-                </span>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className={styles.signOutBtn}
-                >
-                  Sign Out
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Mobile Controls (Theme Toggle + Hamburger Button) */}
-        <div className={styles.mobileControls}>
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className={styles.themeBtn}
+            style={{
+              background: "var(--color-bg-subtle)",
+              border: "1px solid var(--color-border)",
+              borderRadius: "4px",
+              padding: "4px 10px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+              color: "var(--color-text-main)",
+            }}
           >
-            {theme === "dark" ? "Light" : "Dark"}
+            {theme === "dark" ? " Light" : " Dark"}
           </button>
 
           {user && (
-            <button
-              type="button"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-primary-nav"
-              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={styles.hamburgerBtn}
-            >
-              {mobileMenuOpen ? (
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              ) : (
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              )}
-            </button>
+            <>
+              <span
+                style={{
+                  fontSize: "11px",
+                  padding: "2px 8px",
+                  borderRadius: "3px",
+                  backgroundColor: "var(--color-primary-light)",
+                  color: "var(--color-primary)",
+                  fontWeight: 600,
+                }}
+              >
+                {user.name} ({user.role.replace("_", " ")})
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                style={{
+                  background: "transparent",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "4px",
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                  color: "var(--color-text-subtle)",
+                }}
+              >
+                Sign Out
+              </button>
+            </>
           )}
         </div>
       </div>
-
-      {/* Expandable Mobile Hamburger Drawer */}
-      {user && mobileMenuOpen && (
-        <div id="mobile-primary-nav" className={styles.mobileDrawer}>
-          <nav aria-label="Mobile navigation" className={styles.mobileNavList}>
-            {navItems.map((item) => {
-              const active = isRouteActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`${styles.mobileNavLink} ${
-                    active ? styles.mobileNavLinkActive : ""
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-
-            {user.role === "ADMIN" && (
-              <Link
-                href="/users"
-                aria-current={isRouteActive("/users") ? "page" : undefined}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`${styles.mobileNavLink} ${
-                  isRouteActive("/users") ? styles.mobileNavLinkActive : ""
-                }`}
-              >
-                Manage Users
-              </Link>
-            )}
-
-            <a
-              href="https://gdportal.gdg.travel/auth/sso/saml/dcthomson"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setMobileMenuOpen(false)}
-              className={styles.mobileTravelLink}
-            >
-              Book Travel
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-          </nav>
-
-          <div className={styles.mobileAccountFooter}>
-            <span className={styles.userBadge}>
-              {user.name} ({user.role.replace("_", " ")})
-            </span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className={styles.signOutBtn}
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      )}
     </header>
   );
 }

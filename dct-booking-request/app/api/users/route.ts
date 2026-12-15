@@ -5,15 +5,27 @@ import {
   listAllUsers,
   insertUser,
   deleteUserById,
-  updateUserPassword,
-  updateUserRole,
   findUserByEmail,
-  findUserById,
+  updateUserRole,
 } from "@/lib/db";
 
 export const runtime = "edge";
 
-const VALID_ROLES: UserRole[] = ["ADMIN", "AV_STAFF", "BOOKING"];
+const VALID_ROLES: UserRole[] = ["ADMIN", "AV_STAFF", "BOOKING", "EDITORIAL"];
+
+interface CreateUserBody extends Record<string, unknown> {
+  email?: unknown;
+  name?: unknown;
+  role?: unknown;
+  temporaryPassword?: unknown;
+  password?: unknown;
+}
+
+interface PatchUserBody extends Record<string, unknown> {
+  userId?: unknown;
+  id?: unknown;
+  role?: unknown;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -36,18 +48,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body = (await readJsonBody<{ email?: unknown; name?: unknown; role?: unknown; temporaryPassword?: unknown; password?: unknown }>(request)) || {};
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
-    const role = body?.role as UserRole;
+    const body = (await readJsonBody<CreateUserBody>(request)) || {};
+    const email =
+      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const role = body.role as UserRole;
     const temporaryPassword =
-      typeof body?.temporaryPassword === "string"
+      typeof body.temporaryPassword === "string"
         ? body.temporaryPassword
-        : typeof body?.password === "string"
+        : typeof body.password === "string"
         ? body.password
         : "";
 
-    if (!email || !name || !VALID_ROLES.includes(role) || temporaryPassword.length < 8) {
+    if (
+      !email ||
+      !name ||
+      !VALID_ROLES.includes(role) ||
+      temporaryPassword.length < 8
+    ) {
       return NextResponse.json(
         {
           error:
@@ -88,71 +106,46 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const body =
-      (await readJsonBody<{
-        userId?: unknown;
-        role?: unknown;
-        newPassword?: unknown;
-      }>(request)) || {};
-    const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
-    const nextRole =
-      typeof body?.role === "string"
-        ? (body.role.trim().toUpperCase() as UserRole)
-        : undefined;
-    const newPassword =
-      typeof body?.newPassword === "string" ? body.newPassword : "";
+    const body = (await readJsonBody<PatchUserBody>(request)) || {};
+    const targetUserId =
+      typeof body.userId === "string" && body.userId.trim()
+        ? body.userId.trim()
+        : typeof body.id === "string" && body.id.trim()
+        ? body.id.trim()
+        : "";
+    const nextRole = body.role as UserRole;
 
-    if (!userId) {
+    if (!targetUserId || !VALID_ROLES.includes(nextRole)) {
       return NextResponse.json(
-        { error: "User ID is required." },
+        {
+          error:
+            "A valid userId and role ('ADMIN', 'AV_STAFF', 'BOOKING', or 'EDITORIAL') are required.",
+        },
         { status: 400 }
       );
     }
 
-    const target = await findUserById(userId);
-    if (!target) {
-      return NextResponse.json({ error: "User not found." }, { status: 404 });
-    }
-
-    if (nextRole !== undefined) {
-      if (!VALID_ROLES.includes(nextRole)) {
-        return NextResponse.json(
-          { error: "Role must be one of ADMIN, AV_STAFF, or BOOKING." },
-          { status: 400 }
-        );
-      }
-      if (userId === user.id && nextRole !== "ADMIN") {
-        return NextResponse.json(
-          { error: "You cannot demote your own active ADMIN account." },
-          { status: 400 }
-        );
-      }
-      await updateUserRole(userId, nextRole);
-    }
-
-    if (newPassword) {
-      if (newPassword.length < 8) {
-        return NextResponse.json(
-          { error: "New password must be at least 8 characters." },
-          { status: 400 }
-        );
-      }
-      const passwordHash = await hashPassword(newPassword);
-      await updateUserPassword(userId, passwordHash, 1);
-    }
-
-    if (nextRole === undefined && !newPassword) {
+    if (targetUserId === user.id) {
       return NextResponse.json(
-        { error: "No valid update fields provided." },
+        { error: "You cannot change your own role group from this screen." },
         { status: 400 }
+      );
+    }
+
+    const updated = await updateUserRole(targetUserId, nextRole);
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Failed to update user role." },
+        { status: 500 }
       );
     }
 
     const users = await listAllUsers();
-    const updatedUser = users.find((u) => u.id === userId) || null;
-    return NextResponse.json({ success: true, user: updatedUser, users }, { status: 200 });
+    const updatedUser = users.find((u) => u.id === targetUserId) || null;
+    return NextResponse.json({ user: updatedUser, users }, { status: 200 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update user.";
+    const message =
+      err instanceof Error ? err.message : "Failed to update user role.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -165,20 +158,23 @@ export async function DELETE(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("id") || "";
-
-    if (!userId) {
-      return NextResponse.json({ error: "User ID is required." }, { status: 400 });
+    const id = (
+      searchParams.get("id") ||
+      searchParams.get("userId") ||
+      ""
+    ).trim();
+    if (!id) {
+      return NextResponse.json({ error: "User id is required." }, { status: 400 });
     }
-    if (userId === user.id) {
+    if (id === user.id) {
       return NextResponse.json(
-        { error: "You cannot delete your own active admin account." },
+        { error: "You cannot delete your own account." },
         { status: 400 }
       );
     }
 
-    await deleteUserById(userId);
-    return NextResponse.json({ success: true }, { status: 200 });
+    await deleteUserById(id);
+    return NextResponse.json({ ok: true }, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to delete user.";
     return NextResponse.json({ error: message }, { status: 500 });

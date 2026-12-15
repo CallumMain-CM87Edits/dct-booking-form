@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -10,38 +11,58 @@ const PUBLIC_PATHS = [
   "/api/auth/reset-password",
 ];
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(
-    (publicPath) =>
-      pathname === publicPath || pathname.startsWith(`${publicPath}/`)
-  );
-}
-
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
-    pathname.includes(".") ||
-    isPublicPath(pathname)
+    pathname === "/brand-logo.svg" ||
+    pathname === "/robots.txt" ||
+    pathname === "/security.txt"
   ) {
     return NextResponse.next();
   }
 
-  const sessionCookie =
-    request.cookies.get("dct_session")?.value ||
-    request.cookies.get("session")?.value ||
-    request.cookies.get("dct_booking_session")?.value ||
-    request.cookies.get("ev_booking_session")?.value;
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return NextResponse.next();
+  }
 
-  if (!sessionCookie) {
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const session = await verifySessionToken(token);
+
+  if (!session) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (
+    session.mustChangePassword &&
+    pathname !== "/reset-password" &&
+    !pathname.startsWith("/api/auth/")
+  ) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Password reset required." },
+        { status: 403 }
+      );
+    }
+    const resetUrl = new URL("/reset-password", request.url);
+    return NextResponse.redirect(resetUrl);
+  }
+
+  // EDITORIAL users cannot access Event Archive (/archive) or Member Hub (/members)
+  if (
+    session.role === "EDITORIAL" &&
+    (pathname === "/archive" ||
+      pathname.startsWith("/archive/") ||
+      pathname === "/members" ||
+      pathname.startsWith("/members/"))
+  ) {
+    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();

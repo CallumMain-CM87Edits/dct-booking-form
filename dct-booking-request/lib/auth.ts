@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getRequestContext } from "@cloudflare/next-on-pages";
 
-export type UserRole = "ADMIN" | "AV_STAFF" | "BOOKING";
+export type UserRole = "ADMIN" | "AV_STAFF" | "BOOKING" | "EDITORIAL";
 
 export interface SessionUser {
   id: string;
@@ -12,7 +12,22 @@ export interface SessionUser {
 }
 
 export const SESSION_COOKIE_NAME = "dct_session";
+export const SHARED_COOKIE_DOMAIN = ".evbooking.link";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+export function getSharedSessionCookieOptions(
+  maxAgeSeconds = SESSION_MAX_AGE_SECONDS
+) {
+  const isProd = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax" as const,
+    path: "/",
+    ...(isProd ? { domain: SHARED_COOKIE_DOMAIN } : {}),
+    maxAge: maxAgeSeconds,
+  };
+}
 
 function getAuthSecret(): string {
   try {
@@ -84,49 +99,46 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 
 export async function signSessionToken(user: SessionUser): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS;
-  const payloadObj = { ...user, exp };
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
-  const payloadB64 = toBase64Url(payloadBytes);
-
+  const payload = JSON.stringify({ ...user, exp });
+  const payloadB64 = toBase64Url(new TextEncoder().encode(payload));
   const key = await importHmacKey(getAuthSecret());
-  const sigBuffer = await crypto.subtle.sign(
+  const sig = await crypto.subtle.sign(
     "HMAC",
     key,
     new TextEncoder().encode(payloadB64)
   );
-  const sigB64 = toBase64Url(new Uint8Array(sigBuffer));
-  return `${payloadB64}.${sigB64}`;
+  return `${payloadB64}.${toBase64Url(new Uint8Array(sig))}`;
 }
+
+export const createSessionToken = signSessionToken;
 
 export async function verifySessionToken(
   token: string | undefined | null
 ): Promise<SessionUser | null> {
-  if (!token || !token.includes(".")) return null;
-  const [payloadB64, sigB64] = token.split(".");
-  if (!payloadB64 || !sigB64) return null;
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
 
+  const [payloadB64, sigB64] = parts;
   try {
     const key = await importHmacKey(getAuthSecret());
-    const sigBytes = fromBase64Url(sigB64);
     const valid = await crypto.subtle.verify(
       "HMAC",
       key,
-      sigBytes,
+      fromBase64Url(sigB64),
       new TextEncoder().encode(payloadB64)
     );
     if (!valid) return null;
 
-    const payloadJson = new TextDecoder().decode(fromBase64Url(payloadB64));
-    const parsed = JSON.parse(payloadJson) as SessionUser & { exp?: number };
-
-    if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
+    const jsonText = new TextDecoder().decode(fromBase64Url(payloadB64));
+    const parsed = JSON.parse(jsonText) as SessionUser & { exp?: number };
+    if (!parsed.id || !parsed.email || !parsed.role) return null;
+    if (parsed.exp && Date.now() / 1000 > parsed.exp) return null;
 
     return {
       id: parsed.id,
       email: parsed.email,
-      name: parsed.name,
+      name: parsed.name || parsed.email,
       role: parsed.role,
       mustChangePassword: Boolean(parsed.mustChangePassword),
     };
@@ -136,67 +148,21 @@ export async function verifySessionToken(
 }
 
 export async function getSessionUserFromRequest(
-  request: NextRequest | Request
+  request: NextRequest
 ): Promise<SessionUser | null> {
-  const cookieHeader = request.headers.get("cookie") || "";
-  const match = cookieHeader
-    .split(";")
-    .map((c) => c.trim())
-    .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`) || c.startsWith("ev_booking_session="));
-  if (!match) return null;
-  const eqIdx = match.indexOf("=");
-  const token = decodeURIComponent(match.slice(eqIdx + 1));
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   return verifySessionToken(token);
 }
 
-export const getCurrentUser = getSessionUserFromRequest;
-export const getSessionFromRequest = getSessionUserFromRequest;
-export const getCurrentUserFromRequest = getSessionUserFromRequest;
+export async function hashPassword(
+  password: string,
+  providedSalt?: string
+): Promise<string> {
+  const saltBytes = providedSalt
+    ? decodeSalt(providedSalt)
+    : crypto.getRandomValues(new Uint8Array(16));
+  const saltHex = toHex(saltBytes);
 
-export async function createSessionCookie(user: SessionUser): Promise<{
-  name: string;
-  value: string;
-  httpOnly: boolean;
-  secure: boolean;
-  sameSite: "lax";
-  path: string;
-  maxAge: number;
-}> {
-  const token = await signSessionToken(user);
-  return {
-    name: SESSION_COOKIE_NAME,
-    value: token,
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  };
-}
-
-export function clearSessionCookie(): {
-  name: string;
-  value: string;
-  httpOnly: boolean;
-  secure: boolean;
-  sameSite: "lax";
-  path: string;
-  maxAge: number;
-} {
-  return {
-    name: SESSION_COOKIE_NAME,
-    value: "",
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  };
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(16)));
-  const iterations = 100000;
   const keyMaterial = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
@@ -204,81 +170,34 @@ export async function hashPassword(password: string): Promise<string> {
     false,
     ["deriveBits"]
   );
-  const derivedBits = await crypto.subtle.deriveBits(
+  const derived = await crypto.subtle.deriveBits(
     {
       name: "PBKDF2",
-      salt,
-      iterations,
+      salt: saltBytes,
+      iterations: 100_000,
       hash: "SHA-256",
     },
     keyMaterial,
     256
   );
-  const hashBytes = new Uint8Array(derivedBits);
-  return `pbkdf2$${iterations}$${toBase64Url(salt)}$${toBase64Url(hashBytes)}`;
-}
-
-async function derivePbkdf2(
-  password: string,
-  salt: Uint8Array<ArrayBuffer>,
-  iterations: number,
-  bitLength = 256
-): Promise<Uint8Array<ArrayBuffer>> {
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    { name: "PBKDF2" },
-    false,
-    ["deriveBits"]
-  );
-  const derivedBits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations,
-      hash: "SHA-256",
-    },
-    keyMaterial,
-    bitLength
-  );
-  return new Uint8Array(derivedBits);
+  return `${saltHex}:${toHex(new Uint8Array(derived))}`;
 }
 
 export async function verifyPassword(
   password: string,
   storedHash: string,
-  legacySalt?: string
+  storedSalt?: string | null
 ): Promise<boolean> {
-  try {
-    if (!storedHash) return false;
-    const cleanStored = storedHash.trim();
-
-    if (cleanStored.startsWith("pbkdf2$")) {
-      const parts = cleanStored.split("$");
-      if (parts.length !== 3 && parts.length !== 4) return false;
-      const iterations = parts.length === 4 ? parseInt(parts[1], 10) : 100000;
-      const salt = decodeSalt(parts.length === 4 ? parts[2] : parts[1]);
-      const hashPart = (parts.length === 4 ? parts[3] : parts[2]).trim();
-      const actualBytes = await derivePbkdf2(password, salt, iterations, 256);
-
-      return (
-        toBase64Url(actualBytes) === hashPart.replace(/=+$/, "") ||
-        toHex(actualBytes) === hashPart.toLowerCase()
-      );
-    }
-
-    if (legacySalt) {
-      const salt = decodeSalt(legacySalt);
-      const actualBytes = await derivePbkdf2(password, salt, 100000, 256);
-      const normalizedHash = cleanStored.replace(/=+$/, "");
-      return (
-        toHex(actualBytes) === cleanStored.toLowerCase() ||
-        toBase64Url(actualBytes) === normalizedHash
-      );
-    }
-
-    return password === cleanStored;
-  } catch {
-    return false;
+  if (!storedHash) return false;
+  if (storedHash.includes(":")) {
+    const [saltPart] = storedHash.split(":");
+    const recomputed = await hashPassword(password, saltPart);
+    return recomputed === storedHash;
   }
+  if (storedSalt) {
+    const recomputed = await hashPassword(password, storedSalt);
+    const [, hexPart] = recomputed.split(":");
+    return hexPart === storedHash || recomputed === storedHash;
+  }
+  return false;
 }
