@@ -223,6 +223,8 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
   return `${payloadB64}.${sig}`;
 }
 
+export const signSessionToken = createSessionToken;
+
 export async function verifySessionToken(
   token: string | undefined | null
 ): Promise<SessionUser | null> {
