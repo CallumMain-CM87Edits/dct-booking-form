@@ -1,3 +1,4 @@
+import { LocationSearch } from "@/components/location-search";
 "use client";
 
 export const runtime = "edge";
@@ -1375,7 +1376,7 @@ export default function BookingDetailPage() {
                     </label>
                     <LocationSearch
                       initialAddress={adminEditLocationAddress}
-                      onSelectLocation={({ address }) =>
+                      onSelectLocation={({ address }: { address: string }) =>
                         setAdminEditLocationAddress(address)
                       }
                     />
