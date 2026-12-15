@@ -135,6 +135,20 @@ export type BookingLifecycleCategory =
   | "Postponed"
   | "Rejected";
 
+function getUkOffsetMinutesAtUtc(utcCandidateMs: number): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    timeZoneName: "shortOffset",
+  }).formatToParts(new Date(utcCandidateMs));
+  const tzPart = parts.find((p) => p.type === "timeZoneName")?.value || "GMT";
+  const match = tzPart.match(/^GMT([+-])(\d{1,2})(?::(\d{2}))?$/i);
+  if (!match) return 0;
+  const sign = match[1] === "-" ? -1 : 1;
+  const hrs = Number(match[2] || 0);
+  const mins = Number(match[3] || 0);
+  return sign * (hrs * 60 + mins);
+}
+
 function getEventReferenceEndMs(dateStr?: string | null, endDateStr?: string | null, timeRange?: string | null): number | null {
   const isoDay = (endDateStr || dateStr || "").split("T")[0].trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) return null;
@@ -142,8 +156,10 @@ function getEventReferenceEndMs(dateStr?: string | null, endDateStr?: string | n
 
   let endHour = 17;
   let endMin = 0;
-  if (timeRange && timeRange.includes("-")) {
-    const right = timeRange.split("-")[1]?.trim() || "";
+  if (timeRange) {
+    const normalizedRange = timeRange.replace(/[–—]/g, "-");
+    const parts = normalizedRange.split("-");
+    const right = (parts.length > 1 ? parts[1] : parts[0])?.trim() || "";
     const tm = right.match(/^(\d{1,2}):(\d{2})$/);
     if (tm) {
       endHour = Math.min(23, Math.max(0, Number(tm[1])));
@@ -151,13 +167,24 @@ function getEventReferenceEndMs(dateStr?: string | null, endDateStr?: string | n
     }
   }
 
-  return Date.UTC(y, m - 1, d, endHour, endMin, 0, 0);
+  // Interpret event date & time in UK local time (Europe/London)
+  const naiveUtcMs = Date.UTC(y, m - 1, d, endHour, endMin, 0, 0);
+  const offsetMin = getUkOffsetMinutesAtUtc(naiveUtcMs);
+  return naiveUtcMs - offsetMin * 60 * 1000;
 }
 
 export function isPastEventBy24Hours(
   params: { date?: string | null; endDate?: string | null; timeRange?: string | null },
   nowMs: number = Date.now()
 ): boolean {
+  const effectiveEndDay = (params.endDate || params.date || "").split("T")[0].trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveEndDay)) {
+    const todayUk = getUkTodayIsoDate(nowMs);
+    if (effectiveEndDay >= todayUk) {
+      return false;
+    }
+  }
+
   const endMs = getEventReferenceEndMs(params.date, params.endDate, params.timeRange);
   if (endMs === null) return false;
   const twentyFourHoursMs = 24 * 60 * 60 * 1000;
