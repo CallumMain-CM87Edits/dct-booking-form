@@ -355,6 +355,7 @@ export default function UsersManagementPage() {
               fontSize: "13px",
             }}
           >
+            <option value="EDITORIAL">EDITORIAL</option>
             <option value="BOOKING">BOOKING (Requester)</option>
             <option value="AV_STAFF">AV_STAFF (Production)</option>
             <option value="ADMIN">ADMIN</option>
