@@ -155,7 +155,8 @@ export async function getSessionUserFromRequest(
 
 export async function hashPassword(
   password: string,
-  providedSalt?: string
+  providedSalt?: string,
+  iterations = 100_000
 ): Promise<{ passwordHash: string; salt: string }> {
   const saltBytes = providedSalt
     ? decodeSalt(providedSalt)
@@ -173,7 +174,7 @@ export async function hashPassword(
     {
       name: "PBKDF2",
       salt: saltBytes,
-      iterations: 100_000,
+      iterations,
       hash: "SHA-256",
     },
     keyMaterial,
@@ -185,6 +186,14 @@ export async function hashPassword(
   };
 }
 
+function toStandardBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
 export async function verifyPassword(
   password: string,
   storedHash: string,
@@ -193,17 +202,23 @@ export async function verifyPassword(
   if (!storedHash) return false;
   if (storedHash.includes(":")) {
     const [saltPart, hashPart] = storedHash.split(":");
-    const recomputed = await hashPassword(password, saltPart);
+    const recomputed = await hashPassword(password, saltPart, 100_000);
     return recomputed.passwordHash === hashPart;
   }
   if (storedSalt) {
-    const recomputed = await hashPassword(password, storedSalt);
-    const derivedBytes = fromHex(recomputed.passwordHash);
-    const derivedB64 = toBase64Url(derivedBytes);
-    return (
-      recomputed.passwordHash === storedHash ||
-      derivedB64 === storedHash
-    );
+    for (const iter of [100_000, 10_000]) {
+      const recomputed = await hashPassword(password, storedSalt, iter);
+      const derivedBytes = fromHex(recomputed.passwordHash);
+      const derivedB64Url = toBase64Url(derivedBytes);
+      const derivedStdB64 = toStandardBase64(derivedBytes);
+      if (
+        recomputed.passwordHash === storedHash ||
+        derivedB64Url === storedHash ||
+        derivedStdB64 === storedHash
+      ) {
+        return true;
+      }
+    }
   }
   return false;
 }
